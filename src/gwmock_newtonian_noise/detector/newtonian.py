@@ -57,6 +57,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
@@ -147,6 +148,29 @@ def surface_vertical_amplitude(frequency: float, config: RayleighWaveFieldConfig
     return float(np.real(steering["z"][0, 0]))
 
 
+@lru_cache(maxsize=32)
+def _gauss_legendre(n_nodes: int) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Return the cached Gauss-Legendre nodes and weights on ``[-1, 1]``.
+
+    :func:`numpy.polynomial.legendre.leggauss` builds a companion matrix and runs an
+    eigensolve, which is expensive for the many small rules the depth and radial
+    quadratures request; the rule depends only on ``n_nodes``, so it is computed once.
+
+    Args:
+        n_nodes: Number of nodes, a positive integer.
+
+    Returns:
+        ``(nodes, weights)``, both read-only so a caller cannot corrupt the cache.
+
+    Raises:
+        ValueError: If ``n_nodes`` is not a positive integer (from ``leggauss``).
+    """
+    nodes, weights = np.polynomial.legendre.leggauss(n_nodes)
+    nodes.setflags(write=False)
+    weights.setflags(write=False)
+    return nodes, weights
+
+
 def _depth_integrals(
     profile: Callable[[NDArray[np.float64]], NDArray[np.float64]],
     mode: RayleighMode,
@@ -174,7 +198,7 @@ def _depth_integrals(
     if not (0.0 <= mass_depth <= depth_max):
         raise ValueError(f"mass_depth must lie in [0, depth_max], got {mass_depth} not in [0, {depth_max}].")
     k = mode.wavenumber
-    nodes, weights = np.polynomial.legendre.leggauss(n_depth)
+    nodes, weights = _gauss_legendre(n_depth)
     inner = float(max(mass_depth, 0.0))
     z_lower = 0.5 * inner * (nodes + 1.0)
     w_lower = 0.5 * inner * weights
@@ -373,7 +397,7 @@ def acceleration_quadrature(  # noqa: PLR0913 -- one parameter per physically di
     direction = mode.direction
     decay = 1.0 / k
 
-    nodes, weights = np.polynomial.legendre.leggauss(n_radial)
+    nodes, weights = _gauss_legendre(n_radial)
     radii = 0.5 * radial_max * (nodes + 1.0)
     radial_weights = 0.5 * radial_max * weights
     azimuths = (np.arange(n_azimuth) + 0.5) * (2.0 * np.pi / n_azimuth)
@@ -389,7 +413,7 @@ def acceleration_quadrature(  # noqa: PLR0913 -- one parameter per physically di
         upper = depth_max if depth_max is not None else z0 + _QUADRATURE_EXTENT_DECAY_LENGTHS * decay
         total = np.zeros(3, dtype=complex)
         if include_volume:
-            depth_nodes, depth_weights = np.polynomial.legendre.leggauss(n_depth)
+            depth_nodes, depth_weights = _gauss_legendre(n_depth)
             depths = 0.5 * upper * (depth_nodes + 1.0)
             depth_step = 0.5 * upper * depth_weights
             source = np.asarray(density_profile(depths), dtype=float) * reference_amplitude
