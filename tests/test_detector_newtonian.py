@@ -23,6 +23,7 @@ from gwmock_newtonian_noise.detector.newtonian import (
     GRAVITATIONAL_CONSTANT,
     SURFACE_AMPLITUDE_REFERENCE_METRES,
     RayleighMode,
+    _gauss_legendre,
     acceleration_quadrature,
     density_depth_amplitude,
     plane_wave_acceleration,
@@ -77,6 +78,35 @@ class TestModeValidation:
         """A non-positive frequency is unphysical."""
         with pytest.raises(ValueError, match="frequency"):
             RayleighMode(frequency=0.0, wavenumber=1.0, azimuth=0.0, phase_velocity=1.0)
+
+
+class TestGaussLegendreCache:
+    """The cached Gauss-Legendre rule equals a fresh ``leggauss`` and cannot be corrupted."""
+
+    @pytest.mark.parametrize("n_nodes", [1, 2, 48, 160])
+    def test_matches_a_fresh_leggauss_exactly(self, n_nodes: int) -> None:
+        """Nodes and weights are bit-identical to ``numpy.polynomial.legendre.leggauss``."""
+        nodes, weights = _gauss_legendre(n_nodes)
+        fresh_nodes, fresh_weights = np.polynomial.legendre.leggauss(n_nodes)
+        np.testing.assert_array_equal(nodes, fresh_nodes)
+        np.testing.assert_array_equal(weights, fresh_weights)
+
+    def test_is_cached_and_read_only(self) -> None:
+        """A repeated request returns the same arrays, and they refuse in-place writes."""
+        first = _gauss_legendre(37)
+        second = _gauss_legendre(37)
+        assert first[0] is second[0]
+        assert first[1] is second[1]
+        with pytest.raises(ValueError, match="read-only"):
+            first[0][0] = 0.0
+        with pytest.raises(ValueError, match="read-only"):
+            first[1][0] = 0.0
+
+    @pytest.mark.parametrize("n_nodes", [0, -3])
+    def test_rejects_a_non_positive_node_count(self, n_nodes: int) -> None:
+        """The validation of ``leggauss`` is preserved."""
+        with pytest.raises(ValueError, match="positive integer"):
+            _gauss_legendre(n_nodes)
 
 
 class TestDepthIntegrals:
