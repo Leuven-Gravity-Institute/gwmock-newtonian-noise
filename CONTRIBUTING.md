@@ -37,13 +37,13 @@ submitting a pull request—this guide will help you get started.
     uv sync --extra dev
     ```
 
-4. Set Up Pre-commit Hooks
+4. Set Up pre-commit Hooks
 
-    We use **pre-commit** to ensure code quality and consistency. After syncing
+    We use **prek** to ensure code quality and consistency. After syncing
     dependencies, run:
 
     ```shell
-    uv run pre-commit install
+    uv run prek install
     ```
 
     This installs hooks so formatting, linting, and other checks run when you
@@ -53,10 +53,10 @@ submitting a pull request—this guide will help you get started.
     `.github/workflows/semantic_pull_request.yml`) using the same Conventional
     Commit vocabulary described under [Commit Message Guidelines](#commit-message-guidelines).
 
-    !!!important
-        The changelog is auto-generated from commits. Use Conventional Commits
-        locally so `git-cliff` can classify changes, and match that style in PR
-        titles so CI passes.
+> [!IMPORTANT]
+> The changelog is auto-generated from commits. Use Conventional Commits
+> locally so `git-cliff` can classify changes, and match that style in PR
+> titles so CI passes.
 
 5. Create a New Branch
 
