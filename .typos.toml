@@ -18,3 +18,8 @@ extend-ignore-re = [
   # next line with potential false positive
   "(<!--|#|//)\\s*typos:ignore-next-line\\s*.*?(-->)?\\n.*",
 ]
+
+[default.extend-words]
+# Matrix index (C_ba) and the journal abbreviation "Living Rev. Relativ."
+ba = "ba"
+relativ = "relativ"

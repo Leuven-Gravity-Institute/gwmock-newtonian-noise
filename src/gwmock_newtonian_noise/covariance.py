@@ -4,6 +4,30 @@ Exposes the joint one-sided cross-spectral density in closed form for the
 scaffold's placeholder statistical model (a frequency-independent
 equicorrelation structure). No Newtonian-noise or seismic physics is modelled
 here; the physical model is the joint backend in :mod:`gwmock_newtonian_noise.joint`.
+
+Cross-spectral density convention
+---------------------------------
+
+This is the canonical statement for the whole package; every other module links
+here. Every cross-spectral matrix the package returns, for a set of real
+channels ``x_a`` sampled at ``fs`` over ``N`` samples, is the one-sided density
+
+    C_ab(f) = (2 / (fs N)) E[X_a conj(X_b)],   X = numpy.fft.rfft(x),
+
+i.e. Harms' convention ``<x~(f) y~*(f')> = 1/2 delta(f - f') S_xy(f)`` (Harms,
+Living Rev. Relativ. 22, 6 (2019), eqs. 274-275), also used by ``gwmock-noise``.
+Consequences:
+
+- ``C`` is Hermitian and positive semidefinite per frequency; a Cholesky/eigen
+  factor ``L`` with ``L L^H = C`` synthesizes ``X = L w`` and reproduces ``C``.
+- A pure delay, ``x_b(t) = x_a(t - tau)``, gives ``C_ab = C_aa exp(+2 pi i f tau)``.
+- Real (isotropic, untimed) matrices are identical in the conjugate convention.
+
+.. warning::
+   ``scipy.signal.csd(x_a, x_b)`` estimates ``E[conj(X_a) X_b]``, which in this
+   convention is ``C_ba = conj(C_ab)``. Use ``scipy.signal.csd(x_b, x_a)`` to
+   compare with ``C_ab``. Results of versions before 0.2.0 used the scipy order;
+   conjugate any stored complex matrix to migrate.
 """
 
 from __future__ import annotations

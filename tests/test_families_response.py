@@ -93,7 +93,7 @@ class TestPhaseVelocitySpread:
 
         def covariance(family) -> np.ndarray:
             u = family.displacement(positions, frequency)[:, :, 2]
-            return np.einsum("mi,mj,m->ij", u, u.conj(), family.mode_power(frequency))
+            return np.einsum("mi,mj,m->ij", u.conj(), u, family.mode_power(frequency))
 
         original, spread_covariance = covariance(base), covariance(spread)
         assert spread_covariance[0, 0].real == pytest.approx(original[0, 0].real, rel=1e-12)

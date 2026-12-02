@@ -28,9 +28,8 @@ boundary sees a join between two independent draws rather than a continuation
 of one; estimators should use segment-aligned windows.
 
 Cross-spectrum convention: ``covariance().matrix[k, a, b]`` is estimated by
-``(2 / (fs N)) E[conj(X_a) X_b]`` with ``X = numpy.fft.rfft(x)``, which is the
-convention of ``scipy.signal.csd(x_a, x_b)``; see
-:mod:`gwmock_newtonian_noise.witness.response`.
+``(2 / (fs N)) E[X_a conj(X_b)]`` with ``X = numpy.fft.rfft(x)``; this is the
+package-wide convention stated in :mod:`gwmock_newtonian_noise.covariance`.
 """
 
 from __future__ import annotations
