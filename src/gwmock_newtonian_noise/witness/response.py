@@ -16,7 +16,7 @@ response of channel ``c`` to one unit of surface vertical amplitude in mode
 ``(f, phi)``. The analytic one-sided covariances are the non-negative weighted
 sums
 
-    C_ab(f) = sum_phi w_phi S_u(f) V[f, phi, a] conj(V[f, phi, b]),
+    C_ab(f) = sum_phi w_phi S_u(f) conj(V[f, phi, a]) V[f, phi, b],
 
 with ``w_phi`` the normalized azimuth weights and ``S_u(f)`` the one-sided
 surface-displacement PSD -- the same construction as the field's and the
@@ -24,15 +24,13 @@ detector's covariance, so the joint matrix is Hermitian positive-semidefinite by
 construction. Witness self-noise and correlated sensor noise are added to the
 witness block only: they are independent of the field and of the strains.
 
-Cross-spectrum sign convention: a channel's time series is
+Cross-spectrum sign convention: the package-wide convention of
+:mod:`gwmock_newtonian_noise.covariance` (Harms), ``C_ab = (2 / (fs N)) E[X_a conj(X_b)]``
+with ``X = numpy.fft.rfft(x)``. A channel's time series is
 ``Re(c exp(-i omega t))`` for a complex mode coefficient ``c``, so the
-:func:`numpy.fft.rfft` of a sampled channel is proportional to ``conj(c)``.
-``C_ab = E[c_a conj(c_b)]`` is therefore estimated from realizations by
-``(2 / (fs N)) E[conj(X_a) X_b]`` -- the convention of
-``scipy.signal.csd(x_a, x_b)`` -- and *not* by ``X_a conj(X_b)``, which is its
-complex conjugate. The two agree only where the cross-spectrum is real, which an
-isotropic field with untimed sensors makes it; a timing offset or an anisotropic
-field exposes the difference.
+:func:`numpy.fft.rfft` of a sampled channel is proportional to ``conj(c)`` and
+``C_ab = E[conj(c_a) c_b]``, which is the sum above. The realizations are
+unchanged by the convention; only the analytic matrices carry it.
 
 Sampled realizations use the spectral-representation method already used by
 :func:`~gwmock_newtonian_noise.seismic.field.realize`: one independent random-phase
@@ -180,13 +178,18 @@ def _assemble_covariance(
             continue
         response = responses[index]
         matrix[index] = _surface_psd(field, float(frequency)) * np.einsum(
-            "ai,aj,a->ij", response, response.conj(), weights
+            "ai,aj,a->ij", response.conj(), response, weights
         )
     return matrix
 
 
 def _noise_factor(covariance: NDArray[np.complex128]) -> NDArray[np.complex128]:
-    """Return a factor ``L`` with ``L @ L.conj().T == covariance`` via eigen-decomposition."""
+    """Return a factor ``L`` with ``L @ L.conj().T == covariance`` via eigen-decomposition.
+
+    ``L w`` for circular unit-variance ``w`` has ``E[x x^H] = covariance``; it is
+    the FFT-side vector ``X``, so a synthesized mode coefficient is ``conj(L w)``
+    (see :mod:`gwmock_newtonian_noise.covariance`).
+    """
     eigenvalues, eigenvectors = np.linalg.eigh(0.5 * (covariance + covariance.conj().T))
     eigenvalues = np.clip(eigenvalues, 0.0, None)
     return eigenvectors * np.sqrt(eigenvalues)[None, :]
@@ -448,7 +451,7 @@ def synthesize_joint(  # noqa: PLR0913, PLR0917 -- one parameter per physically 
             continue
         factor = _noise_factor(noise_covariance)
         white = (rng.standard_normal(n_witness) + 1j * rng.standard_normal(n_witness)) / np.sqrt(2.0)
-        noise_coefficients = np.sqrt(2.0 * frequency_resolution) * (factor @ white)
+        noise_coefficients = np.sqrt(2.0 * frequency_resolution) * np.conj(factor @ white)
         series[n_detector:] += np.real(np.outer(noise_coefficients, phase))
     return {name: series[index] for index, name in enumerate(channel_order)}
 

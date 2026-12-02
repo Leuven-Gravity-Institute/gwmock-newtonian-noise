@@ -29,6 +29,10 @@ carries one independent random-phase complex mode amplitude shared by every
 requested (position, component) channel -- the deterministic steering
 response alone sets the correlation between channels.
 
+Cross-spectral matrices follow the package-wide convention
+``C_ab = (2 / (fs N)) E[X_a conj(X_b)]`` stated in
+:mod:`gwmock_newtonian_noise.covariance`.
+
 Density (:class:`~gwmock_newtonian_noise.seismic.medium.ElasticHalfSpace`),
 dispersion (the optional ``phase_velocity`` override), directional anisotropy
 (the ``directional_density`` callable) and depth (the ``z`` coordinate of any
@@ -207,7 +211,7 @@ def _cross_spectral_matrix(
     Channels are ordered position-major: all requested ``components`` of
     ``positions[0]``, then all of ``positions[1]``, etc. Built as a
     nonnegative-weighted azimuth-quadrature sum of outer products
-    ``weight * steer @ steer.conj().T``, which is Hermitian PSD by
+    ``weight * steer.conj() @ steer.T``, which is Hermitian PSD by
     construction for any nonnegative weights -- no eigenvalue clipping is
     applied anywhere in this function.
     """
@@ -224,8 +228,8 @@ def _cross_spectral_matrix(
         for ci, component in enumerate(components):
             stacked[pi * len(components) + ci] = steering[component][:, pi]
 
-    weighted = stacked * weight[None, :]
-    matrix = (weighted @ stacked.conj().T) * s_u
+    weighted = stacked.conj() * weight[None, :]
+    matrix = (weighted @ stacked.T) * s_u
     return matrix
 
 

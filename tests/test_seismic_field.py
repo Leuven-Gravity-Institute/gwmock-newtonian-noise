@@ -155,7 +155,8 @@ class TestDirectionalLimit:
 
         c = config.phase_velocity_at(np.array([frequency]))[0]
         k = 2.0 * np.pi * frequency / c
-        control = self._bessel_series_control(kappa, mu, k * separation)
+        # The series is E[c_a conj(c_b)]; the package convention is E[conj(c_a) c_b] (its conjugate).
+        control = np.conj(self._bessel_series_control(kappa, mu, k * separation))
 
         np.testing.assert_allclose(coherence.real, control.real, atol=1e-6)
         np.testing.assert_allclose(coherence.imag, control.imag, atol=1e-6)

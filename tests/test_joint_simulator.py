@@ -72,7 +72,7 @@ def _excited(simulator: NewtonianJointSimulator) -> np.ndarray:
 
 
 def _empirical_csd(simulator: NewtonianJointSimulator, realizations: int) -> np.ndarray:
-    """Return the K-average one-sided ``(2 / (fs N)) conj(X_a) X_b`` over seeded segments."""
+    """Return the K-average one-sided ``(2 / (fs N)) X_a conj(X_b)`` over seeded segments."""
     order = simulator.covariance().channel_order
     detectors, witnesses = _all(simulator)
     n_samples = simulator.segment_samples
@@ -81,7 +81,7 @@ def _empirical_csd(simulator: NewtonianJointSimulator, realizations: int) -> np.
     for seed in range(realizations):
         realization = simulator.generate_joint(simulator.duration, fs, detectors, witnesses, seed=seed)
         spectra = np.fft.rfft(_stack(realization, order), axis=1)
-        term = np.einsum("af,bf->fab", spectra.conj(), spectra)
+        term = np.einsum("af,bf->fab", spectra, spectra.conj())
         accumulator = term if accumulator is None else accumulator + term
     return accumulator * (2.0 / (fs * n_samples)) / realizations
 
@@ -211,18 +211,18 @@ class TestRealizationAgreesWithCovariance:
         return mask
 
     def test_the_estimator_is_scipy_csd(self, joint_simulator) -> None:
-        """The empirical estimator is ``scipy.signal.csd(x_a, x_b)`` -- an external convention anchor."""
+        """The empirical estimator is ``scipy.signal.csd(x_b, x_a)`` -- an external convention anchor."""
         order = joint_simulator.covariance().channel_order
         realization = joint_simulator.generate_joint(2.0, 16.0, *_all(joint_simulator), seed=4)
         samples = _stack(realization, order)
         spectra = np.fft.rfft(samples, axis=1)
-        ours = np.einsum("af,bf->fab", spectra.conj(), spectra) * (2.0 / (16.0 * samples.shape[1]))
+        ours = np.einsum("af,bf->fab", spectra, spectra.conj()) * (2.0 / (16.0 * samples.shape[1]))
         interior = self._interior(joint_simulator)
         for a in range(len(order)):
             for b in range(len(order)):
                 _, reference = scipy.signal.csd(
-                    samples[a],
                     samples[b],
+                    samples[a],
                     fs=16.0,
                     window="boxcar",
                     nperseg=samples.shape[1],
@@ -264,7 +264,7 @@ class TestRealizationAgreesWithCovariance:
         """Every coherent cross phase is within 5 sigmas of ``sqrt((1 - g2) / (2 K g2))``.
 
         This is the test the timing offsets in the fixture exist for: the
-        conjugate estimator ``X_a conj(X_b)`` flips every phase and fails it.
+        conjugate estimator ``conj(X_a) X_b`` flips every phase and fails it.
         """
         simulator, empirical = ensemble
         analytic = simulator.covariance().matrix

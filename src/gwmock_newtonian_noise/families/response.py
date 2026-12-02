@@ -10,14 +10,14 @@ Rayleigh field, with the family's modes in place of the azimuth cells:
   (:meth:`~gwmock_newtonian_noise.detector.masses.TestMassLayout.strain_from_accelerations`);
 - the witness response of mode ``m``: the displacement at each active sensor
   projected on its sensing axis, times the sensor's full transfer;
-- the one-sided joint covariance ``C(f) = sum_m P_m(f) V_m V_m^dagger`` plus the
+- the one-sided joint covariance ``C(f) = sum_m P_m(f) conj(V_m) V_m^T`` plus the
   array noise in the witness block, Hermitian positive-semidefinite by
   construction and returned as the existing
   :class:`~gwmock_newtonian_noise.witness.response.JointStrainWitnessCovariance`;
 - seeded realizations by the same spectral-representation draw (one independent
   random phase per excited mode, shared by every channel) and the same
   ``Re(c exp(-i omega t))`` channel convention, so the cross-spectrum convention
-  of :mod:`gwmock_newtonian_noise.witness.response` carries over unchanged.
+  of :mod:`gwmock_newtonian_noise.covariance` applies unchanged.
 
 Cavity term. A test mass in an underground hall sits in a cavity: the medium
 that would fill it is missing. For a cavity small compared with the seismic
@@ -229,7 +229,7 @@ def family_joint_covariance(
     expected = (frequencies.size, model.family.n_modes, n_detector + len(witness_names))
     if mode_responses.shape != expected or power.shape != expected[:2]:
         raise ValueError(f"responses must have shape {expected} and power {expected[:2]}.")
-    matrix = np.einsum("fmi,fmj,fm->fij", mode_responses, mode_responses.conj(), power)
+    matrix = np.einsum("fmi,fmj,fm->fij", mode_responses.conj(), mode_responses, power)
     for index, frequency in enumerate(frequencies):
         if frequency > 0.0 and witness_names:
             matrix[index, n_detector:, n_detector:] += model.array.noise_covariance(float(frequency))
@@ -299,7 +299,7 @@ def synthesize_family_joint(  # noqa: PLR0913, PLR0917 -- one parameter per phys
             continue
         white = (rng.standard_normal(len(witness_names)) + 1j * rng.standard_normal(len(witness_names))) / np.sqrt(2.0)
         series[n_detector:] += np.real(
-            np.outer(np.sqrt(2.0 * resolution) * (_noise_factor(noise_covariance) @ white), phase)
+            np.outer(np.sqrt(2.0 * resolution) * np.conj(_noise_factor(noise_covariance) @ white), phase)
         )
     return {name: series[index] for index, name in enumerate(channel_order)}
 

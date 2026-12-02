@@ -214,7 +214,7 @@ class TestFieldAnchoredCovariance:
             for azimuth_index, azimuth in enumerate(field.azimuth_grid()):
                 strain = mode_strain(config, float(frequency), float(azimuth), kernel)
                 expected[index] += (
-                    surface_psd * weights[azimuth_index] * np.outer(strain, witness[index, azimuth_index].conj())
+                    surface_psd * weights[azimuth_index] * np.outer(strain.conj(), witness[index, azimuth_index])
                 )
         joint = joint_covariance(frequencies, config, array)
         np.testing.assert_allclose(joint.cross_block(), expected, rtol=1e-12, atol=0.0)
@@ -267,7 +267,7 @@ class TestJointCovarianceStructure:
 class TestMonteCarloConvergence:
     """Analytic cross-covariances agree with sampled realizations, block by block.
 
-    The estimator is the one-sided folded periodogram ``conj(X_a) X_b`` of a
+    The estimator is the one-sided folded periodogram ``X_a conj(X_b)`` of a
     seeded spectral-representation realization, averaged over
     ``_MC_REALIZATIONS`` seeds. The strain--strain, strain--witness and
     witness--witness blocks are scored and asserted separately; the pooled norm
@@ -288,9 +288,9 @@ class TestMonteCarloConvergence:
             signals = synthesize_joint(responses, config, array, _DURATION, _SAMPLING_FREQUENCY, seed)
             order = (*config.layout.geometry.names, *array.channel_names)
             spectra = np.array([np.fft.rfft(signals[name]) for name in order])
-            # conj(X_a) X_b: a channel is Re(c exp(-i omega t)), so its rfft is
-            # proportional to conj(c) and C_ab = E[c_a conj(c_b)] (scipy.signal.csd order).
-            periodogram = one_sided[None, None, :] * spectra.conj()[:, None, :] * spectra[None, :, :]
+            # X_a conj(X_b): a channel is Re(c exp(-i omega t)), so its rfft is
+            # proportional to conj(c) and C_ab = E[conj(c_a) c_b] (scipy.signal.csd(x_b, x_a) order).
+            periodogram = one_sided[None, None, :] * spectra[:, None, :] * spectra.conj()[None, :, :]
             accumulator += np.transpose(periodogram, (2, 0, 1))
         return accumulator / seeds
 
@@ -362,8 +362,8 @@ class TestMonteCarloConvergence:
         """A timing offset makes the strain--witness block complex; its phase must still converge.
 
         With untimed sensors in an isotropic field the cross block is real, so
-        an estimator that conjugates it (``X_a conj(X_b)`` instead of
-        ``conj(X_a) X_b``) scores identically and the convergence check above
+        an estimator that conjugates it (``conj(X_a) X_b`` instead of
+        ``X_a conj(X_b)``) scores identically and the convergence check above
         cannot see the sign convention. A 50 ms offset gives the cross block an
         imaginary part of ~8% of its norm, which the conjugated estimator turns
         into a residual far outside the sampling bound.
@@ -505,7 +505,7 @@ class TestInvariances:
         """The covariance transforms by the exact quantity transfer under a unit change.
 
         With ``V -> T(f) V`` on the witness side, the witness block scales by
-        ``|T|**2`` and the strain--witness cross block by ``conj(T)``; the
+        ``|T|**2`` and the strain--witness cross block by ``T``; the
         transfer is the displacement-to-quantity factor of
         :func:`~gwmock_newtonian_noise.witness.sensor.quantity_transfer`.
         """
@@ -525,7 +525,7 @@ class TestInvariances:
                 converted.witness_block(), displacement.witness_block() * np.abs(factor) ** 2, rtol=1e-12, atol=0.0
             )
             np.testing.assert_allclose(
-                converted.cross_block(), displacement.cross_block() * np.conj(factor), rtol=1e-12, atol=0.0
+                converted.cross_block(), displacement.cross_block() * factor, rtol=1e-12, atol=0.0
             )
 
     def test_response_and_timing_scale_the_witness_block(self) -> None:

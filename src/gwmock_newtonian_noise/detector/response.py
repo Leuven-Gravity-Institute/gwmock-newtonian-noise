@@ -12,13 +12,15 @@ Rayleigh mode (frequency, azimuth) carries the shared random phase of the
 spectral-representation synthesis, and the strain covariance is the nonnegative
 azimuth-weighted sum
 
-    C_strain(f) = sum_phi w_phi S_u(f) s(f, phi) s(f, phi)^dagger,
+    C_strain(f) = sum_phi w_phi S_u(f) conj(s(f, phi)) s(f, phi)^T,
 
 where ``s(f, phi)`` is the complex strain vector *per unit surface vertical
 reference amplitude* of that mode, including the suspension response and the
 explicit arm contraction. This is the covariance operator: it is linear in the
 field's one-sided displacement PSD and never materializes a fourth channel -- the
-null is only ever a labelled projection ``u^T`` of the three strains.
+null is only ever a labelled projection ``u^T`` of the three strains. The
+cross-spectrum convention is the package-wide one of
+:mod:`gwmock_newtonian_noise.covariance`.
 
 The production per-mode response uses the closed-form plane-wave acceleration
 kernel; :func:`strain_covariance_direct` recomputes the same covariance from the
@@ -207,7 +209,7 @@ def _assemble_covariance(
         kernel = kernel_for(float(frequency))
         for azimuth, weight in zip(azimuths, weights, strict=True):
             strain = mode_strain(config, float(frequency), float(azimuth), kernel)
-            matrix[index] += weight * surface_psd * np.outer(strain, strain.conj())
+            matrix[index] += weight * surface_psd * np.outer(strain.conj(), strain)
     return matrix
 
 

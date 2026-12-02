@@ -132,7 +132,7 @@ def _response_covariance(family: FieldFamily, positions: np.ndarray, frequency: 
     displacement = family.displacement(positions, frequency).reshape(family.n_modes, -1)
     acceleration = family.acceleration(positions, frequency).reshape(family.n_modes, -1)
     stacked = np.concatenate([displacement, acceleration / GRAVITATIONAL_CONSTANT], axis=1)
-    return np.einsum("mi,mj,m->ij", stacked, stacked.conj(), family.mode_power(frequency))
+    return np.einsum("mi,mj,m->ij", stacked.conj(), stacked, family.mode_power(frequency))
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -301,7 +301,7 @@ class TestCovarianceAndRealization:
         assert any(not np.array_equal(first[name], other[name]) for name in first)
 
     def test_realized_cross_spectra_converge_to_the_covariance(self, kind: str) -> None:
-        """Monte-Carlo periodograms, ``(2/(fs N)) E[conj(X_a) X_b]``, match ``C`` within sampling error.
+        """Monte-Carlo periodograms, ``(2/(fs N)) E[X_a conj(X_b)]``, match ``C`` within sampling error.
 
         Every entry is compared in units of ``sqrt(C_aa C_bb) / sqrt(n)``, the
         standard error of a Gaussian cross-periodogram average, so a missing
@@ -320,7 +320,7 @@ class TestCovarianceAndRealization:
         for seed in seeds:
             series = synthesize_family_joint(responses, power, joint, SEGMENT_DURATION, SAMPLING_FREQUENCY, seed)
             spectra = np.fft.rfft(np.stack([series[name] for name in names]), axis=1)
-            accumulator += np.einsum("af,bf->fab", spectra.conj(), spectra)
+            accumulator += np.einsum("af,bf->fab", spectra, spectra.conj())
         empirical = accumulator * 2.0 / (SAMPLING_FREQUENCY * n_samples * n_realizations)
         interior = slice(1, frequencies.size - 1)
         diagonal = np.sqrt(np.einsum("fii->fi", analytic[interior]).real)
