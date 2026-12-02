@@ -171,9 +171,16 @@ class TestConventionProperties:
     """Hermitian symmetry, realness of isotropic cases and the scipy relation."""
 
     def test_joint_covariance_is_hermitian(self) -> None:
-        """Every slice of the analytic joint matrix equals its conjugate transpose."""
+        """Every slice of the analytic joint matrix equals its conjugate transpose.
+
+        The strain-witness entries are ~1e-28 against ~1e-22 on the diagonal, so the
+        tolerance is relative to the largest entry of each slice: summation order
+        differs between platforms (macOS CI) and leaves rounding noise at that scale.
+        """
         matrix = joint_covariance(_grid()[_interior()], _config(), _delayed_pair()).matrix
-        np.testing.assert_allclose(matrix, np.conj(np.swapaxes(matrix, 1, 2)), atol=0.0)
+        scale = np.max(np.abs(matrix), axis=(1, 2), keepdims=True)
+        asymmetry = np.abs(matrix - np.conj(np.swapaxes(matrix, 1, 2)))
+        assert np.all(asymmetry <= 1e-12 * scale), float(np.max(asymmetry / scale))
 
     def test_isotropic_strain_covariance_is_real(self) -> None:
         """The isotropic detector strain matrix is real, hence unchanged by the convention."""
