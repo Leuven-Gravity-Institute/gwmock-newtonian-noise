@@ -56,6 +56,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from gwmock_newtonian_noise._sampling import sample_count
 from gwmock_newtonian_noise.rng import create_generator
 from gwmock_newtonian_noise.seismic.depth import (
     RayleighDepthRates,
@@ -313,13 +314,14 @@ def realize(  # noqa: PLR0913, PLR0917 -- one parameter per physically distinct 
 
     Returns:
         A dict keyed by ``(position, component)`` mapping to a real
-        ``(n_samples,)`` time series, where ``n_samples = round(duration * sampling_frequency)``.
+        ``(n_samples,)`` time series, where ``n_samples = duration * sampling_frequency``
+        (which must be an integer).
     """
     if duration <= 0.0:
         raise ValueError(f"duration must be positive, got {duration}.")
     if sampling_frequency <= 0.0:
         raise ValueError(f"sampling_frequency must be positive, got {sampling_frequency}.")
-    n_samples = round(duration * sampling_frequency)
+    n_samples = sample_count(duration, sampling_frequency, "duration")
     if n_samples < _MIN_REALIZATION_SAMPLES:
         raise ValueError("duration and sampling_frequency must produce at least two samples.")
 

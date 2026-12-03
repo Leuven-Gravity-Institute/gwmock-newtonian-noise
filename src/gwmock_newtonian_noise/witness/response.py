@@ -49,6 +49,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from gwmock_newtonian_noise._sampling import sample_count
 from gwmock_newtonian_noise.detector.geometry import TriangleGeometry
 from gwmock_newtonian_noise.detector.response import DetectorResponseConfig, _plane_wave_kernel, mode_strain
 from gwmock_newtonian_noise.detector.response import strain_covariance as _detector_strain_covariance
@@ -413,7 +414,7 @@ def synthesize_joint(  # noqa: PLR0913, PLR0917 -- one parameter per physically 
         raise ValueError(f"duration must be positive, got {duration}.")
     if sampling_frequency <= 0.0:
         raise ValueError(f"sampling_frequency must be positive, got {sampling_frequency}.")
-    n_samples = round(duration * sampling_frequency)
+    n_samples = sample_count(duration, sampling_frequency, "duration")
     if n_samples < _MIN_REALIZATION_SAMPLES:
         raise ValueError("duration and sampling_frequency must produce at least two samples.")
     frequencies = np.fft.rfftfreq(n_samples, d=1.0 / sampling_frequency)
@@ -480,7 +481,7 @@ def realize_joint(
     Returns:
         A dict mapping every channel name to a real ``(n_samples,)`` time series.
     """
-    n_samples = round(duration * sampling_frequency)
+    n_samples = sample_count(duration, sampling_frequency, "duration")
     frequencies = np.fft.rfftfreq(n_samples, d=1.0 / sampling_frequency)
     responses = joint_mode_responses(frequencies, detector_config, array)
     return synthesize_joint(responses, detector_config, array, duration, sampling_frequency, seed)

@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from collections.abc import Iterator
 from typing import Any
 
@@ -50,6 +49,7 @@ from gwmock_noise.simulators.joint_protocol import (
 )
 from numpy.typing import NDArray
 
+from gwmock_newtonian_noise._sampling import sample_count
 from gwmock_newtonian_noise.detector.response import DetectorResponseConfig
 from gwmock_newtonian_noise.provenance import JointRealizationProvenance, source_state
 from gwmock_newtonian_noise.rng import segment_seed_sequence
@@ -69,28 +69,8 @@ BACKEND_NAME = "newtonian_rayleigh"
 PHYSICAL_MODEL = "rayleigh_wave_newtonian_noise_et_triangle_with_seismic_witnesses"
 #: Unit recorded for the three strain channels.
 STRAIN_UNIT = "strain"
-#: Relative tolerance within which ``duration * sampling_frequency`` must be an integer.
-_SAMPLE_COUNT_RTOL = 1e-9
 #: Fewest samples a segment can hold (a start and an end sample).
 _MIN_SEGMENT_SAMPLES = 2
-
-
-def _sample_count(duration: float, sampling_frequency: float, label: str) -> int:
-    """Return ``duration * sampling_frequency`` as a positive integer sample count.
-
-    A non-integer product is refused rather than rounded: rounding each chunk
-    separately makes consecutive chunks drift off the batch sample grid.
-    """
-    if not duration > 0.0:
-        raise ValueError(f"{label} must be greater than zero, got {duration}.")
-    exact = duration * sampling_frequency
-    count = round(exact)
-    if count < 1 or not math.isclose(exact, count, rel_tol=_SAMPLE_COUNT_RTOL, abs_tol=_SAMPLE_COUNT_RTOL):
-        raise ValueError(
-            f"{label} * sampling_frequency must be a positive integer number of samples, "
-            f"got {duration} * {sampling_frequency} = {exact}."
-        )
-    return count
 
 
 def _sha256_array(array: NDArray[Any]) -> str:
@@ -133,7 +113,7 @@ class NewtonianJointSimulator:
         """
         if not sampling_frequency > 0.0:
             raise ValueError(f"sampling_frequency must be greater than zero, got {sampling_frequency}.")
-        segment_samples = _sample_count(segment_duration, sampling_frequency, "segment_duration")
+        segment_samples = sample_count(segment_duration, sampling_frequency, "segment_duration")
         if segment_samples < _MIN_SEGMENT_SAMPLES:
             raise ValueError("segment_duration must span at least two samples.")
         detector_names = detector_config.layout.geometry.names
@@ -249,7 +229,7 @@ class NewtonianJointSimulator:
         previous call stopped.
         """
         self._validate_request(sampling_frequency, detectors, witnesses)
-        n_samples = _sample_count(duration, sampling_frequency, "duration")
+        n_samples = sample_count(duration, sampling_frequency, "duration")
         if seed is not None or self._entropy is None:
             self._restart(seed if seed is not None else self.seed)
         start = self._cursor

@@ -1,7 +1,7 @@
 """Tests for the Rayleigh-wave field's directional spectrum, covariance and realizations.
 
 Covers the acceptance-level limits: zero-field, isotropic and directional
-(the depth/single-mode limit's control lives in ``test_seismic_depth.py``),
+(the depth/single-mode limit's control lives in ``test_depth.py``),
 plus the Hermitian-PSD-without-clipping and empirical-convergence
 requirements. Each analytic-limit test compares the production
 :func:`~gwmock_newtonian_noise.seismic.field.analytic_covariance` against a control
@@ -423,7 +423,7 @@ class TestConfigValidation:
         """A (duration, sampling_frequency) pair producing under two samples is rejected."""
         config = _uniform_config()
         with pytest.raises(ValueError, match="at least two samples"):
-            realize([(0.0, 0.0, 0.0)], 0.01, 1.0, config, seed=0)
+            realize([(0.0, 0.0, 0.0)], 1.0, 1.0, config, seed=0)
 
 
 class TestUnanchoredInputsAreTagged:

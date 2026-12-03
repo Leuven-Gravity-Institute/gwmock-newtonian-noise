@@ -22,6 +22,7 @@ from gwmock_noise.simulators.joint_protocol import (
     JointRealization,
 )
 
+from gwmock_newtonian_noise._sampling import sample_count
 from gwmock_newtonian_noise.config import NewtonianScaffoldConfig
 from gwmock_newtonian_noise.covariance import analytic_covariance, equicorrelation_matrix
 from gwmock_newtonian_noise.provenance import RealizationProvenance
@@ -103,7 +104,7 @@ class NewtonianScaffoldSimulator:
             raise ValueError("duration must be greater than zero.")
         if sampling_frequency <= 0:
             raise ValueError("sampling_frequency must be greater than zero.")
-        n_samples = round(duration * sampling_frequency)
+        n_samples = sample_count(duration, sampling_frequency, "duration")
         if n_samples < 1:
             raise ValueError("duration and sampling_frequency must produce at least one sample.")
 

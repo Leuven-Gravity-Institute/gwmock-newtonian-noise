@@ -79,6 +79,21 @@ submitting a pull request—this guide will help you get started.
     uv run pytest
     ```
 
+    Tests mirror the package: `tests/<area>/test_<module>.py` covers
+    `src/gwmock_newtonian_noise/<area>/<module>.py`.
+
+    | Folder | Covers |
+    | ------ | ------ |
+    | `core/` | top-level modules: config, covariance, provenance, rng, sampling, CSD convention, import |
+    | `seismic/`, `detector/`, `twelve/`, `witness/`, `families/` | the subpackage of the same name |
+    | `backends/` | joint backends (`joint.py`, `simulator.py`, `adapter.py`), registry, conformance |
+    | `cli/`, `release/` | the Typer CLI; `scripts/release_version.py` |
+
+    Shared fixtures live in `tests/conftest.py`; a helper used by one area goes in `<area>/_fixtures.py`
+    and is imported as `from tests.<area>._fixtures import ...`. Mark each unit test file with
+    `pytestmark = pytest.mark.unit`; integration or slow tests belong in a future `tests/integration/`.
+    `tests/smoke_test.py` stays at the top level because the publish workflows call it by path.
+
     Mutation testing checks that the tests actually fail when the code is wrong. It mutates a copy of
     the source under `mutants/` and is much slower than the unit suite, so run it on the code you
     touched rather than the whole package:
