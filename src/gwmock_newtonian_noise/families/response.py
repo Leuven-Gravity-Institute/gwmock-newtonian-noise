@@ -50,6 +50,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from gwmock_newtonian_noise._sampling import sample_count
 from gwmock_newtonian_noise.detector.masses import TestMassLayout
 from gwmock_newtonian_noise.detector.newtonian import GRAVITATIONAL_CONSTANT
 from gwmock_newtonian_noise.families.base import FieldFamily, as_positions, require_positive_frequency
@@ -268,7 +269,7 @@ def synthesize_family_joint(  # noqa: PLR0913, PLR0917 -- one parameter per phys
     """
     if duration <= 0.0 or sampling_frequency <= 0.0:
         raise ValueError(f"duration and sampling_frequency must be positive, got {duration}, {sampling_frequency}.")
-    n_samples = round(duration * sampling_frequency)
+    n_samples = sample_count(duration, sampling_frequency, "duration")
     if n_samples < _MIN_REALIZATION_SAMPLES:
         raise ValueError("duration and sampling_frequency must produce at least two samples.")
     frequencies = np.fft.rfftfreq(n_samples, d=1.0 / sampling_frequency)

@@ -423,7 +423,7 @@ class TestConfigValidation:
         """A (duration, sampling_frequency) pair producing under two samples is rejected."""
         config = _uniform_config()
         with pytest.raises(ValueError, match="at least two samples"):
-            realize([(0.0, 0.0, 0.0)], 0.01, 1.0, config, seed=0)
+            realize([(0.0, 0.0, 0.0)], 1.0, 1.0, config, seed=0)
 
 
 class TestUnanchoredInputsAreTagged:
