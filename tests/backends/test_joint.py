@@ -38,7 +38,7 @@ _MC_REALIZATIONS = 2000
 #: Per-bin sampling sigmas allowed on an auto-spectrum and on a cross phase.
 _MC_SIGMAS = 5.0
 #: Bound on the normalized cross residual ratio, whose expectation is ~1 (see
-#: ``tests/test_witness_response.py`` for its derivation).
+#: ``tests/witness/test_response.py`` for its derivation).
 _MC_CROSS_RATIO_MAX = 3.0
 #: Coherence squared above which a cross phase is scored; the per-entry sigma
 #: already widens as coherence falls, so this only drops near-incoherent pairs.

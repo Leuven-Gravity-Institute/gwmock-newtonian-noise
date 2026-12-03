@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from _family_fixtures import MEDIUM, body, flat, model
 
 from gwmock_newtonian_noise.detector.newtonian import GRAVITATIONAL_CONSTANT
 from gwmock_newtonian_noise.families import (
@@ -20,6 +19,7 @@ from gwmock_newtonian_noise.families import (
 )
 from gwmock_newtonian_noise.families.gravity import component_displacement
 from gwmock_newtonian_noise.seismic.medium import rayleigh_velocity_ratio
+from tests.families._fixtures import MEDIUM, body, flat, model
 
 ALPHA, BETA = MEDIUM.p_wave_speed, MEDIUM.s_wave_speed
 #: P critical angle of SV incidence, ``asin(beta / alpha)`` = 0.584 rad for the fixture medium.

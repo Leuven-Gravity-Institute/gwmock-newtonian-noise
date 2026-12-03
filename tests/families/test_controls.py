@@ -11,16 +11,6 @@ import dataclasses
 
 import numpy as np
 import pytest
-from _family_fixtures import (
-    LAYER,
-    MEDIUM,
-    SAMPLING_FREQUENCY,
-    SEGMENT_DURATION,
-    assert_covariance_close,
-    flat,
-    model,
-    realization_grid,
-)
 
 from gwmock_newtonian_noise.detector.newtonian import GRAVITATIONAL_CONSTANT
 from gwmock_newtonian_noise.families import (
@@ -41,6 +31,16 @@ from gwmock_newtonian_noise.families.love import LayerOverHalfSpace
 from gwmock_newtonian_noise.seismic.field import RayleighWaveFieldConfig
 from gwmock_newtonian_noise.seismic.medium import ElasticHalfSpace
 from gwmock_newtonian_noise.seismic.spectrum import uniform_directional_density
+from tests.families._fixtures import (
+    LAYER,
+    MEDIUM,
+    SAMPLING_FREQUENCY,
+    SEGMENT_DURATION,
+    assert_covariance_close,
+    flat,
+    model,
+    realization_grid,
+)
 
 KINDS = ("rayleigh", "body_full", "body_half", "diffuse", "love", "point", "mixture")
 

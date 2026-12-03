@@ -7,7 +7,6 @@ import importlib
 
 import numpy as np
 import pytest
-from _family_fixtures import assert_covariance_close, body, love, model, point, rayleigh
 
 from gwmock_newtonian_noise.families import (
     BodyWaveFamily,
@@ -24,6 +23,7 @@ from gwmock_newtonian_noise.families import (
 from gwmock_newtonian_noise.families.love import LayerOverHalfSpace
 from gwmock_newtonian_noise.families.point import PointSource
 from gwmock_newtonian_noise.witness.response import joint_covariance, joint_mode_responses
+from tests.families._fixtures import assert_covariance_close, body, love, model, point, rayleigh
 
 FREQUENCIES = np.array([0.0, 0.5, 2.0, 5.0])
 

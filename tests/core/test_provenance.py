@@ -1,6 +1,6 @@
 """Tests for RealizationProvenance: frozen-container immutability and JSON shape.
 
-Companion to the same class of fix in ``tests/test_config.py`` --
+Companion to the same class of fix in ``tests/core/test_config.py`` --
 ``RealizationProvenance`` is the second (and last, per an audit of the
 package's pydantic models) frozen pydantic model in this package that held a mutable
 ``list[str]`` field (``channel_order``) despite ``frozen=True``.
