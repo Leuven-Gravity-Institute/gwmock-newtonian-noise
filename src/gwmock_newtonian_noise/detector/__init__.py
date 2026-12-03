@@ -43,10 +43,18 @@ from gwmock_newtonian_noise.detector.response import (
     strain_covariance,
     strain_covariance_direct,
 )
+from gwmock_newtonian_noise.detector.twelve import (
+    MASS_ROLES,
+    N_TEST_MASSES,
+    TwelveMassLayout,
+    mass_index,
+)
 
 __all__ = [
     "CANONICAL_DETECTOR_VERTICES",
     "GRAVITATIONAL_CONSTANT",
+    "MASS_ROLES",
+    "N_TEST_MASSES",
     "SURFACE_AMPLITUDE_REFERENCE_METRES",
     "DetectorDefinition",
     "DetectorOptics",
@@ -57,11 +65,13 @@ __all__ = [
     "TestMass",
     "TestMassLayout",
     "TriangleGeometry",
+    "TwelveMassLayout",
     "acceleration_quadrature",
     "density_depth_amplitude",
     "equilateral_triangle",
     "free_mass_response",
     "independent_mass_layout",
+    "mass_index",
     "mode_strain",
     "null_invisible_strain",
     "null_visible_strain",
