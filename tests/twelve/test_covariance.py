@@ -1,9 +1,10 @@
-"""Tests for the per-corner 12-TM covariance engine (ISS-004).
+"""Tests for the per-corner 12-TM covariance engine (ISS-004) on both engines (ISS-005).
 
 Every numeric value is UNANCHORED: an illustrative crustal medium, a flat level and the chiral-layout
-distances used by the layout tests, chosen to exercise the code, not a representative site. Grids are
-small (``n_polar=6``, ``n_azimuth=12``) to keep the CPU load low; 12 azimuth cells keep the 120° corner
-symmetry and the ``k -> -k`` pairing exact.
+distances used by the layout tests, chosen to exercise the code, not a representative site. The
+invariants run on the 1-D quadrature (default) and on the direction grid (``engine="grid"``); the grid
+is small (``n_polar=6``, ``n_azimuth=12``) to keep the CPU load low, and 12 azimuth cells keep the 120°
+corner symmetry and the ``k -> -k`` pairing exact. Tests that are specific to one engine say so.
 """
 
 from __future__ import annotations
@@ -46,22 +47,42 @@ def _rayleigh(level: float = 1.0, medium: ElasticHalfSpace = MEDIUM) -> Rayleigh
     return RayleighFamily(field=config, n_depth=60)
 
 
-def _build(
-    frequencies=FREQUENCIES, *, medium=MEDIUM, p=0.3, level=1.0, cavity=CAVITY, **kwargs
+def _options(engine: str) -> dict[str, int]:
+    """Return the grid options for ``engine="grid"`` (the quadrature takes none)."""
+    return dict(GRID) if engine == "grid" else {}
+
+
+def _build(  # noqa: PLR0913 -- keyword-only knobs mirroring the engine arguments.
+    engine: str = "quadrature",
+    frequencies=FREQUENCIES,
+    *,
+    medium=MEDIUM,
+    p=0.3,
+    level=1.0,
+    cavity=CAVITY,
+    **kwargs,
 ) -> TwelveCornerCovariance:
-    return twelve_corner_covariance(frequencies, _layout(), medium, level, p, cavity=cavity, **GRID, **kwargs)
+    return twelve_corner_covariance(
+        frequencies, _layout(), medium, level, p, cavity=cavity, engine=engine, **_options(engine), **kwargs
+    )
+
+
+@pytest.fixture(scope="module", params=["quadrature", "grid"])
+def engine(request: pytest.FixtureRequest) -> str:
+    """Engine under test: every invariant holds on both."""
+    return request.param
 
 
 @pytest.fixture(scope="module")
-def result() -> TwelveCornerCovariance:
+def result(engine: str) -> TwelveCornerCovariance:
     """Baseline result with cavern, p = 0.3, flat level."""
-    return _build()
+    return _build(engine)
 
 
 @pytest.fixture(scope="module")
-def result_rayleigh() -> TwelveCornerCovariance:
+def result_rayleigh(engine: str) -> TwelveCornerCovariance:
     """Result including an independent Rayleigh field."""
-    return _build(rayleigh=_rayleigh())
+    return _build(engine, rayleigh=_rayleigh())
 
 
 def _alpha(channel: np.ndarray) -> np.ndarray:
@@ -73,8 +94,8 @@ def _alpha(channel: np.ndarray) -> np.ndarray:
 class TestShapesAndSumRule:
     """Result structure, outputs and the contribution sum rule."""
 
-    def test_shapes_and_metadata(self, result: TwelveCornerCovariance) -> None:
-        """Shapes of every output and the recorded grid size and run time."""
+    def test_shapes_and_metadata(self, engine: str, result: TwelveCornerCovariance) -> None:
+        """Shapes of every output and the recorded engine, grid size or node counts, and run time."""
         n = FREQUENCIES.size
         assert result.corner_blocks.shape == (N_CORNERS, n, 4, 4)
         assert result.tm_matrix.shape == (n, 12, 12)
@@ -83,7 +104,17 @@ class TestShapesAndSumRule:
         assert result.pair_contributions(0, 1).shape == (n, 12, 12)
         assert set(result.type_blocks) == {"P", "SV", "SH"}
         assert all(block.shape == (N_CORNERS, n, 4, 4) for block in result.type_blocks.values())
-        assert result.metadata["grid"] == {"n_polar": 6, "n_azimuth": 12, "size": 72, "n_modes": 216}
+        assert result.metadata["engine"] == engine
+        if engine == "grid":
+            assert result.metadata["grid"] == {"n_polar": 6, "n_azimuth": 12, "size": 72, "n_modes": 216}
+            assert result.metadata["n_theta"] is None
+            assert result.metadata["tolerance"] is None
+        else:
+            assert result.metadata["grid"] is None
+            assert len(result.metadata["n_theta"]) == n
+            assert result.metadata["n_theta_max"] == max(result.metadata["n_theta"])
+            assert set(result.metadata["n_theta_by_type"]) == {"P", "SV", "SH"}
+            assert result.metadata["tolerance"] == 1e-6
         assert result.metadata["runtime_seconds"] > 0.0
         assert result.metadata["cavity_radius"] == 10.0
         assert result.metadata["rayleigh"] is False
@@ -148,8 +179,9 @@ class TestMatrixProperties:
         for matrix in (res.corner_blocks, res.channel_matrix):
             assert np.abs(matrix.imag).max() <= 1e-10 * np.abs(matrix).max()
 
-    def test_diagonal_matches_direct_family_evaluation(self, result: TwelveCornerCovariance) -> None:
-        """U_jj of one mass equals sum_m P_m |v_m|^2 computed straight from the body family."""
+    def test_diagonal_matches_direct_family_evaluation(self) -> None:
+        """Grid engine: U_jj of one mass equals sum_m P_m |v_m|^2 computed straight from the body family."""
+        result = _build("grid")
         layout = _layout()
         body = BodyWaveFamily(
             medium=MEDIUM,
@@ -189,8 +221,10 @@ class TestSymmetry:
         np.testing.assert_allclose(diag, diag[..., :1] * np.ones(4), rtol=1e-10)
 
     def test_off_symmetric_grid_stated_tolerance(self) -> None:
-        """With 8 azimuth cells (not a multiple of 3) corners agree only to the grid tolerance, here 5 %."""
-        res = twelve_corner_covariance([0.4], _layout(), MEDIUM, 1.0, 0.3, cavity=CAVITY, n_polar=6, n_azimuth=8)
+        """Grid engine: with 8 azimuth cells (not a multiple of 3) corners agree only to the grid tolerance, 5 %."""
+        res = twelve_corner_covariance(
+            [0.4], _layout(), MEDIUM, 1.0, 0.3, cavity=CAVITY, engine="grid", n_polar=6, n_azimuth=8
+        )
         psd = np.real(np.einsum("fkk->fk", res.channel_matrix))[0]
         assert np.ptp(psd) / psd.mean() < 0.05
         assert np.ptp(psd) > 0.0
@@ -221,12 +255,12 @@ class TestLowFrequencyLimits:
 class TestFrequencyStretch:
     """alpha(f; s c_P, s c_S) = alpha(f / s; c_P, c_S)."""
 
-    def test_stretch_with_cavern(self) -> None:
-        """Exact stretch at s = 1.2 on the same direction grid (body waves with cavern, no Rayleigh)."""
+    def test_stretch_with_cavern(self, engine: str) -> None:
+        """Exact stretch at s = 1.2 on the same direction grid / nodes (body waves with cavern, no Rayleigh)."""
         s = 1.2
         faster = ElasticHalfSpace(s * MEDIUM.p_wave_speed, s * MEDIUM.s_wave_speed, MEDIUM.density)
-        stretched = _build(FREQUENCIES, medium=faster)
-        reference = _build(FREQUENCIES / s)
+        stretched = _build(engine, FREQUENCIES, medium=faster)
+        reference = _build(engine, FREQUENCIES / s)
         np.testing.assert_allclose(_alpha(stretched.channel_matrix), _alpha(reference.channel_matrix), atol=1e-10)
         tm_stretched, tm_reference = stretched.tm_matrix, reference.tm_matrix
         diag_s = np.sqrt(np.real(np.einsum("fjj->fj", tm_stretched)))
@@ -235,12 +269,12 @@ class TestFrequencyStretch:
         coh_r = tm_reference / (diag_r[:, :, None] * diag_r[:, None, :] + 1e-300)
         np.testing.assert_allclose(coh_s, coh_r, atol=1e-10)
 
-    def test_psd_changes_by_one_common_factor(self) -> None:
+    def test_psd_changes_by_one_common_factor(self, engine: str) -> None:
         """The PSD ratio is the same for all channels and equals s^-4 (delta x = -a / omega^2)."""
         s = 1.2
         faster = ElasticHalfSpace(s * MEDIUM.p_wave_speed, s * MEDIUM.s_wave_speed, MEDIUM.density)
-        a = np.real(np.einsum("fkk->fk", _build(FREQUENCIES, medium=faster).channel_matrix))
-        b = np.real(np.einsum("fkk->fk", _build(FREQUENCIES / s).channel_matrix))
+        a = np.real(np.einsum("fkk->fk", _build(engine, FREQUENCIES, medium=faster).channel_matrix))
+        b = np.real(np.einsum("fkk->fk", _build(engine, FREQUENCIES / s).channel_matrix))
         ratio = a / b
         np.testing.assert_allclose(ratio, ratio[:, :1] * np.ones(3), rtol=1e-10)
         np.testing.assert_allclose(ratio, s**-4, rtol=1e-10)
@@ -249,10 +283,10 @@ class TestFrequencyStretch:
 class TestUnitBlocksAndRecombination:
     """Per-wave-type unit blocks give C(p) by linear recombination."""
 
-    def test_recombination_reproduces_direct_build(self, result: TwelveCornerCovariance) -> None:
+    def test_recombination_reproduces_direct_build(self, engine: str, result: TwelveCornerCovariance) -> None:
         """recombine(p, level) equals a fresh evaluation at the new values."""
         level = 2.5e-12 * (1.0 + FREQUENCIES)
-        fresh = _build(p=0.8, level=level)
+        fresh = _build(engine, p=0.8, level=level)
         again = result.recombine(p=0.8, level=level)
         np.testing.assert_allclose(again.corner_blocks, fresh.corner_blocks, rtol=1e-12)
         np.testing.assert_allclose(again.channel_matrix, fresh.channel_matrix, rtol=1e-12)
@@ -265,9 +299,9 @@ class TestUnitBlocksAndRecombination:
             expected = 1.0 * (3 * p * blocks["P"] + 1.5 * (1 - p) * (blocks["SV"] + blocks["SH"]))
             np.testing.assert_allclose(result.recombine(p=p).corner_blocks, expected, rtol=1e-12)
 
-    def test_unit_blocks_independent_of_level_and_p(self) -> None:
+    def test_unit_blocks_independent_of_level_and_p(self, engine: str) -> None:
         """The unit blocks do not depend on S, p."""
-        a, b = _build(p=0.1, level=1.0), _build(p=0.9, level=7.0)
+        a, b = _build(engine, p=0.1, level=1.0), _build(engine, p=0.9, level=7.0)
         for key in a.type_blocks:
             np.testing.assert_array_equal(a.type_blocks[key], b.type_blocks[key])
 
@@ -295,10 +329,10 @@ class TestUnitBlocksAndRecombination:
         channel = scaled.channel_matrix
         assert not np.allclose(channel[:, 0, 1], channel[:, 1, 2], rtol=1e-2, atol=0.0)
 
-    def test_callable_and_array_inputs_agree(self) -> None:
+    def test_callable_and_array_inputs_agree(self, engine: str) -> None:
         """A callable level/p equals the same values as arrays."""
-        by_callable = _build(level=lambda f: 1.0 / f**2, p=lambda f: np.full(f.shape, 0.25))
-        by_array = _build(level=1.0 / FREQUENCIES**2, p=np.full(FREQUENCIES.shape, 0.25))
+        by_callable = _build(engine, level=lambda f: 1.0 / f**2, p=lambda f: np.full(f.shape, 0.25))
+        by_array = _build(engine, level=1.0 / FREQUENCIES**2, p=np.full(FREQUENCIES.shape, 0.25))
         np.testing.assert_allclose(by_callable.corner_blocks, by_array.corner_blocks, rtol=1e-14)
 
 
@@ -333,20 +367,20 @@ class TestRayleighAndCavern:
         with pytest.raises(ValueError, match="Rayleigh field"):
             result.recombine(rayleigh_level=1.0)
 
-    def test_rayleigh_medium_must_match(self) -> None:
+    def test_rayleigh_medium_must_match(self, engine: str) -> None:
         """A Rayleigh field in another medium is rejected."""
         other = ElasticHalfSpace(6000.0, 3200.0, 2700.0)
         with pytest.raises(ValueError, match="same medium"):
-            _build(rayleigh=_rayleigh(medium=other))
+            _build(engine, rayleigh=_rayleigh(medium=other))
 
-    def test_negative_rayleigh_psd_rejected(self) -> None:
+    def test_negative_rayleigh_psd_rejected(self, engine: str) -> None:
         """A negative surface PSD is rejected."""
         with pytest.raises(ValueError, match="Rayleigh surface PSD"):
-            _build(rayleigh=_rayleigh(level=-1.0))
+            _build(engine, rayleigh=_rayleigh(level=-1.0))
 
-    def test_cavern_changes_the_result_and_stays_psd(self, result: TwelveCornerCovariance) -> None:
+    def test_cavern_changes_the_result_and_stays_psd(self, engine: str, result: TwelveCornerCovariance) -> None:
         """Without the cavern the levels differ; the matrix stays PSD."""
-        bare = _build(cavity=None)
+        bare = _build(engine, cavity=None)
         assert bare.metadata["cavity_radius"] is None
         assert not np.allclose(bare.corner_blocks, result.corner_blocks, rtol=1e-3, atol=0.0)
         eig = np.linalg.eigvalsh(bare.tm_matrix)
@@ -387,10 +421,10 @@ class TestImmutability:
         result.recombine(p=0.9, level=3.0)
         np.testing.assert_array_equal(result.corner_blocks, before)
 
-    def test_callers_frequency_array_is_not_frozen(self) -> None:
+    def test_callers_frequency_array_is_not_frozen(self, engine: str) -> None:
         """The engine copies the frequencies, so the caller's array stays writable."""
         freqs = np.array([0.1, 0.2])
-        twelve_corner_covariance(freqs, _layout(), MEDIUM, 1.0, 0.3, **GRID)
+        twelve_corner_covariance(freqs, _layout(), MEDIUM, 1.0, 0.3, engine=engine, **_options(engine))
         assert freqs.flags["W"]
 
 
@@ -399,28 +433,28 @@ class TestValidation:
 
     @pytest.mark.parametrize("n_azimuth", [9, 7])
     def test_odd_azimuth_rejected(self, n_azimuth: int) -> None:
-        """An odd azimuth count breaks the k -> -k pairing and is rejected."""
+        """Grid engine: an odd azimuth count breaks the k -> -k pairing and is rejected."""
         with pytest.raises(ValueError, match="n_azimuth must be even"):
-            twelve_corner_covariance([0.4], _layout(), MEDIUM, 1.0, 0.3, n_polar=6, n_azimuth=n_azimuth)
+            twelve_corner_covariance([0.4], _layout(), MEDIUM, 1.0, 0.3, engine="grid", n_polar=6, n_azimuth=n_azimuth)
 
     @pytest.mark.parametrize("bad", [[], [0.0, 1.0], [-1.0], [np.nan], [[1.0, 2.0]]])
-    def test_bad_frequencies(self, bad: object) -> None:
+    def test_bad_frequencies(self, engine: str, bad: object) -> None:
         """Empty, non-positive, non-finite or 2-D frequencies are rejected."""
         with pytest.raises(ValueError, match="frequencies"):
-            twelve_corner_covariance(bad, _layout(), MEDIUM, 1.0, 0.3, **GRID)  # type: ignore[arg-type]
+            twelve_corner_covariance(bad, _layout(), MEDIUM, 1.0, 0.3, engine=engine, **_options(engine))  # type: ignore[arg-type]
 
-    def test_bad_level_and_p(self) -> None:
+    def test_bad_level_and_p(self, engine: str) -> None:
         """Negative level, p outside [0, 1] and wrongly shaped inputs are rejected."""
         with pytest.raises(ValueError, match="level"):
-            _build(level=-1.0)
+            _build(engine, level=-1.0)
         with pytest.raises(ValueError, match="p must"):
-            _build(p=1.5)
+            _build(engine, p=1.5)
         with pytest.raises(ValueError, match="level must be a scalar"):
-            _build(level=np.ones(FREQUENCIES.size + 1))
+            _build(engine, level=np.ones(FREQUENCIES.size + 1))
         with pytest.raises(ValueError, match="at most"):
-            _build(p=np.nan)
+            _build(engine, p=np.nan)
 
-    def test_cavern_must_fit_below_the_surface(self) -> None:
+    def test_cavern_must_fit_below_the_surface(self, engine: str) -> None:
         """A cavern larger than the depth is rejected by the cavity model."""
         with pytest.raises(ValueError, match="deeper than the cavity radius"):
-            _build(cavity=CavityModel(radius=DEPTH + 1.0))
+            _build(engine, cavity=CavityModel(radius=DEPTH + 1.0))
