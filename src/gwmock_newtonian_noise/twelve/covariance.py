@@ -29,7 +29,7 @@ areal gravity of the half space), :class:`~gwmock_newtonian_noise.families.respo
 3. forms the Gram matrices of the CSD convention of
    :mod:`gwmock_newtonian_noise.covariance`, ``C_ab = P conj(R_a) R_b``.
 
-Definitions follow the 12-TM contract (D1-D10): with the mode powers
+Definitions: with the mode powers
 ``P_m = A_tau(m) * w_m`` (``w_m`` the direction weights, summing to one per type),
 
     U_{nu;jj'}(f) = sum_m P_m conj(v_{m,j}) v_{m,j'}                  (TM block)
@@ -255,7 +255,7 @@ def _grid_body_blocks(
         speed = float(frequency)
         responses = _free_mass_response(body, cavity, positions, beams, speed)
         weights = body.mode_power(speed)  # unit PSDs: just the direction weights, type-major.
-        for corner, indices in enumerate(corners):  # explicit corner loop: ISS-007 makes corners differ.
+        for corner, indices in enumerate(corners):  # explicit loop: corners may get their own field parameters.
             idx = list(indices)
             for t, key in enumerate(BODY_KEYS):
                 sl = slice(t * n_dir, (t + 1) * n_dir)
@@ -310,7 +310,8 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
 
     Args:
         frequencies: Strictly positive, finite 1-D frequency grid in hertz.
-        layout: The ISS-002 12-mass layout (positions, beam vectors, corners, strain coupling).
+        layout: The 12-mass layout, a :class:`~gwmock_newtonian_noise.detector.twelve.TwelveMassLayout`
+            (positions, beam vectors, corners, strain coupling).
         medium: Homogeneous half space (UNANCHORED); ``layout.depth`` must lie in it.
         level: One-axis PSD ``S(f)`` of the incoming field, m^2/Hz: a callable of the frequency array,
             a scalar, an ``(F,)`` or a ``(3, F)`` array (per corner). Include any factor ``F_nu``.
@@ -320,7 +321,7 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
             speed); its medium must equal ``medium``. The same field is used at every corner.
         engine: ``"quadrature"`` (default): analytic azimuth integral and Gauss-Legendre incidence-angle
             quadrature with automatic node count (all masses at one depth, isotropic density).
-            ``"grid"``: the 2-D midpoint direction grid of ISS-004 (cross-check; any density).
+            ``"grid"``: the original 2-D midpoint direction grid (cross-check; any density).
         tolerance: Quadrature only: relative tolerance of the node-count control (default ``1e-6``).
         n_theta: Quadrature only: fixed node count per sub-interval instead of the automatic one.
         n_polar: Grid only: ``cos(theta)`` cells of the upgoing direction grid (default 8).

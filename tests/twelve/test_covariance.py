@@ -1,4 +1,4 @@
-"""Tests for the per-corner 12-TM covariance engine (ISS-004) on both engines (ISS-005).
+"""Tests for the per-corner 12-TM covariance engine on both engines (direction grid and 1-D quadrature).
 
 Every numeric value is UNANCHORED: an illustrative crustal medium, a flat level and the chiral-layout
 distances used by the layout tests, chosen to exercise the code, not a representative site. The

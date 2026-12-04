@@ -61,3 +61,12 @@ repos:
       rev: v2.0.0-rc.16
       hooks:
           - id: betterleaks
+
+    - repo: local
+      hooks:
+          - id: no-internal-planning-ids
+            name: no internal planning identifiers
+            language: pygrep
+            entry: '\b(ISS|REV)-[0-9]{3}\b'
+            files: ^(src/|tests/|docs/|README\.md$|CONTRIBUTING\.md$)
+            exclude: ^tests/\.results/

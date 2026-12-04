@@ -1,4 +1,4 @@
-"""Tests for the 1-D incidence-angle quadrature engine of the 12-TM covariance (ISS-005).
+"""Tests for the 1-D incidence-angle quadrature engine of the 12-TM covariance.
 
 Every numeric value is UNANCHORED: an illustrative crustal medium (``c_S = 2500 m/s``), the chiral-layout
 distances used by the layout tests and a 10 m cavern, chosen to exercise the code, not a representative site.
@@ -10,7 +10,7 @@ Reference ladder used below:
 2. the closed-form azimuth integral is checked against a brute-force azimuth sum of those same functions
    at the same incidence nodes (exponentially accurate, so agreement is to rounding, for every wave type
    including post-critical SV, up to ``k d = 20``);
-3. the whole engine is checked against the ISS-004 direction grid (algebraically convergent, so the
+3. the whole engine is checked against the direction-grid engine, ``engine="grid"`` (algebraically convergent, so the
    comparison states the grid used) and against itself at twice the nodes.
 """
 
@@ -59,7 +59,7 @@ def _site(cavity: CavityModel | None = CAVITY) -> quad._Site:
 
 
 def _azimuth_sum(wave_type: str, frequency: float, n_nodes: int, cavity: CavityModel | None, n_phi: int = 64):
-    """Return ``(C, 4, 4)`` unit block from a brute-force azimuth sum of the ISS-004 family functions."""
+    """Return ``(C, 4, 4)`` unit block from a brute-force azimuth sum of the family functions."""
     gamma, weights = quad._gamma_nodes(wave_type, RATIO, n_nodes)
     omega = 2.0 * np.pi * frequency
     positions, beams = LAYOUT.positions, LAYOUT.beam_vectors
@@ -82,7 +82,7 @@ def _azimuth_sum(wave_type: str, frequency: float, n_nodes: int, cavity: CavityM
 
 
 class TestKernelAgainstFamilies:
-    """The vectorised reflection and gravity kernel equals the ISS-004 family functions mode by mode."""
+    """The vectorised reflection and gravity kernel equals the family functions mode by mode."""
 
     @pytest.mark.parametrize("wave_type", TYPES)
     def test_components_and_reference_vector_match_the_family(self, wave_type: str) -> None:
@@ -205,7 +205,7 @@ def grid_comparison() -> dict:
 
 @pytest.mark.slow
 class TestAgainstTheDirectionGrid:
-    """The quadrature agrees with ISS-004's grid engine, which converges to it as the grid is refined."""
+    """The quadrature agrees with the direction-grid engine, which converges to it as the grid is refined."""
 
     @staticmethod
     def _error(grid, quadrature, key: str) -> float:
@@ -381,13 +381,13 @@ class TestValidation:
             twelve_corner_covariance([0.4], LAYOUT, MEDIUM, 1.0, 0.3, n_theta=0)
 
     def test_grid_defaults_are_unchanged(self) -> None:
-        """engine='grid' without options is the ISS-004 default grid (8 x 12)."""
+        """engine='grid' without options is the default direction grid (8 x 12)."""
         result = twelve_corner_covariance([0.4], LAYOUT, MEDIUM, 1.0, 0.3, engine="grid")
         assert result.metadata["grid"] == {"n_polar": 8, "n_azimuth": 12, "size": 96, "n_modes": 288}
 
 
 class TestPhysicsOfTheQuadratureEngine:
-    """Engine-level invariants that complement the parametrised ISS-004 suite."""
+    """Engine-level invariants that complement the parametrised suite in test_covariance.py."""
 
     def test_rayleigh_block_is_identical_on_both_engines(self) -> None:
         """The Rayleigh unit block needs no quadrature: both engines use the same code and give identical blocks."""
