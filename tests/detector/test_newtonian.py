@@ -23,9 +23,9 @@ from gwmock_newtonian_noise.detector.newtonian import (
     GRAVITATIONAL_CONSTANT,
     SURFACE_AMPLITUDE_REFERENCE_METRES,
     RayleighMode,
-    _gauss_legendre,
     acceleration_quadrature,
     density_depth_amplitude,
+    gauss_legendre,
     plane_wave_acceleration,
     surface_vertical_amplitude,
 )
@@ -86,15 +86,15 @@ class TestGaussLegendreCache:
     @pytest.mark.parametrize("n_nodes", [1, 2, 48, 160])
     def test_matches_a_fresh_leggauss_exactly(self, n_nodes: int) -> None:
         """Nodes and weights are bit-identical to ``numpy.polynomial.legendre.leggauss``."""
-        nodes, weights = _gauss_legendre(n_nodes)
+        nodes, weights = gauss_legendre(n_nodes)
         fresh_nodes, fresh_weights = np.polynomial.legendre.leggauss(n_nodes)
         np.testing.assert_array_equal(nodes, fresh_nodes)
         np.testing.assert_array_equal(weights, fresh_weights)
 
     def test_is_cached_and_read_only(self) -> None:
         """A repeated request returns the same arrays, and they refuse in-place writes."""
-        first = _gauss_legendre(37)
-        second = _gauss_legendre(37)
+        first = gauss_legendre(37)
+        second = gauss_legendre(37)
         assert first[0] is second[0]
         assert first[1] is second[1]
         with pytest.raises(ValueError, match="read-only"):
@@ -102,11 +102,17 @@ class TestGaussLegendreCache:
         with pytest.raises(ValueError, match="read-only"):
             first[1][0] = 0.0
 
-    @pytest.mark.parametrize("n_nodes", [0, -3])
-    def test_rejects_a_non_positive_node_count(self, n_nodes: int) -> None:
-        """The validation of ``leggauss`` is preserved."""
-        with pytest.raises(ValueError, match="positive integer"):
-            _gauss_legendre(n_nodes)
+    @pytest.mark.parametrize("n_nodes", [0, -3, 2.5, 8.0, True, "4", None])
+    def test_rejects_an_invalid_node_count(self, n_nodes: object) -> None:
+        """Anything but a positive integer raises ValueError, on a cold and on a warm cache alike."""
+        gauss_legendre(8)  # warm the cache with a valid entry first.
+        for _ in range(2):
+            with pytest.raises(ValueError, match="positive integer"):
+                gauss_legendre(n_nodes)  # type: ignore[arg-type]
+
+    def test_accepts_numpy_integers(self) -> None:
+        """A numpy integer is a valid count and returns the same cached rule as the int."""
+        assert gauss_legendre(np.int64(16))[0] is gauss_legendre(16)[0]
 
 
 class TestDepthIntegrals:

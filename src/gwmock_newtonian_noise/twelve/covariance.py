@@ -1,4 +1,4 @@
-"""Per-corner 12-test-mass Newtonian-noise covariance on the direction grid.
+"""Per-corner 12-test-mass Newtonian-noise covariance (1-D incidence-angle quadrature or direction grid).
 
 Reference implementation of the 12-TM model: for each of the three corners of the
 ET-Δ triangle the 4x4 cross-spectral matrix of the along-beam displacement of the
@@ -6,6 +6,14 @@ four test masses sitting there, from an isotropic half-space P/SV/SH body-wave
 field (free surface, optional cavern) and an optional independent Rayleigh field.
 Corners are independent, so the 12x12 test-mass matrix is block diagonal and no
 pair of masses ~10 km apart is ever formed.
+
+Two engines evaluate the same unit-power blocks. ``engine="quadrature"`` (default) integrates the
+azimuth analytically and the incidence angle by Gauss-Legendre quadrature with automatic
+convergence control (:mod:`gwmock_newtonian_noise.twelve.quadrature`; equal-depth masses and an
+isotropic direction density). ``engine="grid"`` is the original reference: a 2-D midpoint grid of
+incident directions, kept as a cross-check and for anisotropic directional densities. Its results are
+unchanged. The rest of this docstring describes the grid path, whose per-mode responses define the
+convention both engines share.
 
 No physics lives here. Every response comes from the existing field families:
 :class:`~gwmock_newtonian_noise.families.body.BodyWaveFamily` with
@@ -21,7 +29,7 @@ areal gravity of the half space), :class:`~gwmock_newtonian_noise.families.respo
 3. forms the Gram matrices of the CSD convention of
    :mod:`gwmock_newtonian_noise.covariance`, ``C_ab = P conj(R_a) R_b``.
 
-Definitions follow the 12-TM contract (D1-D10): with the mode powers
+Definitions: with the mode powers
 ``P_m = A_tau(m) * w_m`` (``w_m`` the direction weights, summing to one per type),
 
     U_{nu;jj'}(f) = sum_m P_m conj(v_{m,j}) v_{m,j'}                  (TM block)
@@ -47,7 +55,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -58,6 +66,14 @@ from gwmock_newtonian_noise.families.body import BODY_WAVE_TYPES, BodyWaveFamily
 from gwmock_newtonian_noise.families.rayleigh import RayleighFamily
 from gwmock_newtonian_noise.families.response import CavityModel
 from gwmock_newtonian_noise.seismic.medium import ElasticHalfSpace
+from gwmock_newtonian_noise.twelve.quadrature import DEFAULT_TOLERANCE, quadrature_unit_blocks
+
+#: Engines of :func:`twelve_corner_covariance`.
+ENGINES: tuple[str, ...] = ("quadrature", "grid")
+
+#: Direction grid of ``engine="grid"`` when ``n_polar`` / ``n_azimuth`` are not given.
+DEFAULT_N_POLAR = 8
+DEFAULT_N_AZIMUTH = 12
 
 #: Number of corners (vertices) of the triangle.
 N_CORNERS = 3
@@ -111,7 +127,7 @@ class TwelveCornerCovariance:
         level: ``(3, F)`` body-wave one-axis level ``F_nu S_nu`` of the incoming field, m^2/Hz.
         p: ``(3, F)`` P fraction of the incoming field.
         rayleigh_level: ``(3, F)`` surface PSD ``S_R`` of the Rayleigh field in m^2/Hz (zeros if none).
-        metadata: Grid size, run time, medium and switches used.
+        metadata: Engine, node count / grid size, tolerance, run time, medium and switches used.
 
     All arrays are read-only and ``type_blocks`` / ``metadata`` are immutable views, because
     :meth:`recombine` shares the unit blocks between results.
@@ -224,6 +240,52 @@ def _free_mass_response(
     return -np.einsum("mpc,pc->mp", acceleration, beams) / omega**2
 
 
+def _grid_body_blocks(
+    freqs: NDArray[np.float64],
+    layout: TwelveMassLayout,
+    cavity: CavityModel | None,
+    body: BodyWaveFamily,
+) -> dict[str, NDArray[np.complex128]]:
+    """Return the unit body-wave blocks ``(3, F, 4, 4)`` per type on the 2-D direction grid of ``body``."""
+    positions, beams = layout.positions, layout.beam_vectors
+    corners = layout.corner_blocks()
+    n_dir = body.grid.size
+    blocks = {key: np.zeros((N_CORNERS, freqs.size, 4, 4), dtype=complex) for key in BODY_KEYS}
+    for index, frequency in enumerate(freqs):
+        speed = float(frequency)
+        responses = _free_mass_response(body, cavity, positions, beams, speed)
+        weights = body.mode_power(speed)  # unit PSDs: just the direction weights, type-major.
+        for corner, indices in enumerate(corners):  # explicit loop: corners may get their own field parameters.
+            idx = list(indices)
+            for t, key in enumerate(BODY_KEYS):
+                sl = slice(t * n_dir, (t + 1) * n_dir)
+                blocks[key][corner, index] = _gram(weights[sl], responses[sl][:, idx])
+    return blocks
+
+
+def _rayleigh_block(
+    freqs: NDArray[np.float64],
+    layout: TwelveMassLayout,
+    cavity: CavityModel | None,
+    rayleigh: RayleighFamily,
+) -> tuple[NDArray[np.complex128], NDArray[np.float64]]:
+    """Return the unit Rayleigh block ``(3, F, 4, 4)`` and the surface PSD ``(3, F)`` of the field."""
+    positions, beams = layout.positions, layout.beam_vectors
+    block = np.zeros((N_CORNERS, freqs.size, 4, 4), dtype=complex)
+    level = np.zeros((N_CORNERS, freqs.size))
+    ray_weights = rayleigh.field.azimuth_weights()
+    for index, frequency in enumerate(freqs):
+        speed = float(frequency)
+        ray_responses = _free_mass_response(rayleigh, cavity, positions, beams, speed)
+        surface_psd = float(np.asarray(rayleigh.field.surface_displacement_psd(np.array([speed])))[0])
+        if not (np.isfinite(surface_psd) and surface_psd >= 0.0):
+            raise ValueError(f"the Rayleigh surface PSD must be finite and non-negative, got {surface_psd}.")
+        level[:, index] = surface_psd
+        for corner, indices in enumerate(layout.corner_blocks()):
+            block[corner, index] = _gram(ray_weights, ray_responses[:, list(indices)])
+    return block, level
+
+
 def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically distinct input.
     frequencies: NDArray[np.floating] | list[float],
     layout: TwelveMassLayout,
@@ -233,8 +295,11 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
     *,
     cavity: CavityModel | None = None,
     rayleigh: RayleighFamily | None = None,
-    n_polar: int = 8,
-    n_azimuth: int = 12,
+    engine: Literal["quadrature", "grid"] = "quadrature",
+    tolerance: float | None = None,
+    n_theta: int | None = None,
+    n_polar: int | None = None,
+    n_azimuth: int | None = None,
     directional_density: SphereDensity = uniform_sphere_density,
 ) -> TwelveCornerCovariance:
     """Return the per-corner 12-TM covariance of a half-space body-wave (+ Rayleigh) field.
@@ -245,7 +310,8 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
 
     Args:
         frequencies: Strictly positive, finite 1-D frequency grid in hertz.
-        layout: The ISS-002 12-mass layout (positions, beam vectors, corners, strain coupling).
+        layout: The 12-mass layout, a :class:`~gwmock_newtonian_noise.detector.twelve.TwelveMassLayout`
+            (positions, beam vectors, corners, strain coupling).
         medium: Homogeneous half space (UNANCHORED); ``layout.depth`` must lie in it.
         level: One-axis PSD ``S(f)`` of the incoming field, m^2/Hz: a callable of the frequency array,
             a scalar, an ``(F,)`` or a ``(3, F)`` array (per corner). Include any factor ``F_nu``.
@@ -253,18 +319,36 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
         cavity: The cavern around every test mass, or ``None`` for none.
         rayleigh: Optional independent Rayleigh field (its own surface PSD, azimuth density and phase
             speed); its medium must equal ``medium``. The same field is used at every corner.
-        n_polar: ``cos(theta)`` cells of the upgoing direction grid.
-        n_azimuth: Azimuth cells, even (the ``k -> -k`` pairing keeps the CSD real; an odd count leaves
-            Im/Re ~ 1e-9). A multiple of 6 also keeps the 120° corner symmetry exact.
-        directional_density: Density of incident directions (default isotropic).
+        engine: ``"quadrature"`` (default): analytic azimuth integral and Gauss-Legendre incidence-angle
+            quadrature with automatic node count (all masses at one depth, isotropic density).
+            ``"grid"``: the original 2-D midpoint direction grid (cross-check; any density).
+        tolerance: Quadrature only: relative tolerance of the node-count control (default ``1e-6``).
+        n_theta: Quadrature only: fixed node count per sub-interval instead of the automatic one.
+        n_polar: Grid only: ``cos(theta)`` cells of the upgoing direction grid (default 8).
+        n_azimuth: Grid only: azimuth cells, even (the ``k -> -k`` pairing keeps the CSD real; an odd
+            count leaves Im/Re ~ 1e-9; default 12). A multiple of 6 also keeps the 120° corner symmetry
+            exact.
+        directional_density: Density of incident directions (default isotropic); the quadrature engine
+            supports only the default.
 
     Returns:
-        The :class:`TwelveCornerCovariance`; ``metadata`` records the grid size and the run time.
+        The :class:`TwelveCornerCovariance`; ``metadata`` records the engine, the node count (per
+        frequency and its maximum) or grid size, the tolerance and the run time.
+
+    Raises:
+        ValueError: On invalid inputs, on options that belong to the other engine, or if the quadrature
+            engine is asked for masses at different depths or an anisotropic density.
     """
     started = time.perf_counter()
+    if engine not in ENGINES:
+        raise ValueError(f"engine must be one of {ENGINES}, got {engine!r}.")
+    if engine == "grid" and (tolerance is not None or n_theta is not None):
+        raise ValueError("tolerance and n_theta belong to engine='quadrature', not to the direction grid.")
+    if engine == "quadrature" and (n_polar is not None or n_azimuth is not None):
+        raise ValueError("n_polar and n_azimuth belong to engine='grid', not to the quadrature.")
+    if engine == "quadrature" and directional_density is not uniform_sphere_density:
+        raise ValueError("engine='quadrature' supports only the isotropic directional density; use engine='grid'.")
     freqs = np.array(frequencies, dtype=float)
-    if n_azimuth % 2 != 0:
-        raise ValueError(f"n_azimuth must be even so that every direction has its opposite, got {n_azimuth}.")
     if freqs.ndim != 1 or freqs.size == 0 or not np.all(np.isfinite(freqs)) or np.any(freqs <= 0.0):
         raise ValueError("frequencies must be a non-empty 1-D array of finite, strictly positive values.")
     if rayleigh is not None and rayleigh.field.medium != medium:
@@ -272,47 +356,56 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
     level_arr = _spectrum(level, freqs, "level")
     p_arr = _spectrum(p, freqs, "p", upper=1.0)
 
-    def unit(frequencies: NDArray[np.float64]) -> NDArray[np.float64]:
-        return np.ones_like(frequencies)
-
-    body = BodyWaveFamily(
-        medium=medium,
-        p_psd=unit,
-        sv_psd=unit,
-        sh_psd=unit,
-        directional_density=directional_density,
-        free_surface=True,
-        n_polar=n_polar,
-        n_azimuth=n_azimuth,
-    )
-    positions, beams = layout.positions, layout.beam_vectors
     corners = layout.corner_blocks()
-    n_dir = body.grid.size
-    keys = (*BODY_KEYS, RAYLEIGH_KEY) if rayleigh is not None else BODY_KEYS
-    unit_blocks = {key: np.zeros((N_CORNERS, freqs.size, 4, 4), dtype=complex) for key in keys}
+    engine_metadata: dict[str, Any]
+    if engine == "grid":
+        grid_polar = DEFAULT_N_POLAR if n_polar is None else n_polar
+        grid_azimuth = DEFAULT_N_AZIMUTH if n_azimuth is None else n_azimuth
+        if grid_azimuth % 2 != 0:
+            raise ValueError(f"n_azimuth must be even so that every direction has its opposite, got {grid_azimuth}.")
+
+        def unit(frequencies: NDArray[np.float64]) -> NDArray[np.float64]:
+            return np.ones_like(frequencies)
+
+        body = BodyWaveFamily(
+            medium=medium,
+            p_psd=unit,
+            sv_psd=unit,
+            sh_psd=unit,
+            directional_density=directional_density,
+            free_surface=True,
+            n_polar=grid_polar,
+            n_azimuth=grid_azimuth,
+        )
+        unit_blocks = _grid_body_blocks(freqs, layout, cavity, body)
+        grid_info = {"n_polar": grid_polar, "n_azimuth": grid_azimuth, "size": body.grid.size, "n_modes": body.n_modes}
+        engine_metadata = {
+            "grid": grid_info,
+            "n_theta": None,
+            "n_theta_max": None,
+            "n_theta_by_type": None,
+            "tolerance": None,
+        }
+    else:
+        unit_blocks, nodes = quadrature_unit_blocks(freqs, layout, medium, cavity, tolerance=tolerance, n_theta=n_theta)
+        per_frequency = np.max(np.stack(list(nodes.values())), axis=0)
+        engine_metadata = {
+            "grid": None,
+            "n_theta": tuple(int(n) for n in per_frequency),
+            "n_theta_max": int(per_frequency.max()),
+            "n_theta_by_type": {key: tuple(int(n) for n in value) for key, value in nodes.items()},
+            "tolerance": None
+            if n_theta is not None
+            else (DEFAULT_TOLERANCE if tolerance is None else float(tolerance)),
+        }
     rayleigh_level = np.zeros((N_CORNERS, freqs.size))
-    for index, frequency in enumerate(freqs):
-        speed = float(frequency)
-        responses = _free_mass_response(body, cavity, positions, beams, speed)
-        weights = body.mode_power(speed)  # unit PSDs: just the direction weights, type-major.
-        if rayleigh is not None:
-            ray_responses = _free_mass_response(rayleigh, cavity, positions, beams, speed)
-            ray_weights = rayleigh.field.azimuth_weights()
-            surface_psd = float(np.asarray(rayleigh.field.surface_displacement_psd(np.array([speed])))[0])
-            if not (np.isfinite(surface_psd) and surface_psd >= 0.0):
-                raise ValueError(f"the Rayleigh surface PSD must be finite and non-negative, got {surface_psd}.")
-            rayleigh_level[:, index] = surface_psd
-        for corner, indices in enumerate(corners):  # explicit corner loop: ISS-007 makes corners differ.
-            idx = list(indices)
-            for t, key in enumerate(BODY_KEYS):
-                sl = slice(t * n_dir, (t + 1) * n_dir)
-                unit_blocks[key][corner, index] = _gram(weights[sl], responses[sl][:, idx])
-            if rayleigh is not None:
-                unit_blocks[RAYLEIGH_KEY][corner, index] = _gram(ray_weights, ray_responses[:, idx])
+    if rayleigh is not None:
+        unit_blocks[RAYLEIGH_KEY], rayleigh_level = _rayleigh_block(freqs, layout, cavity, rayleigh)
 
     blocks = _combine(unit_blocks, level_arr, p_arr, rayleigh_level)
     metadata = {
-        "grid": {"n_polar": n_polar, "n_azimuth": n_azimuth, "size": n_dir, "n_modes": body.n_modes},
+        "engine": engine,
+        **engine_metadata,
         "n_frequencies": int(freqs.size),
         "runtime_seconds": time.perf_counter() - started,
         "medium": {"c_p": medium.p_wave_speed, "c_s": medium.s_wave_speed, "density": medium.density},
@@ -335,6 +428,7 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
 
 __all__ = [
     "BODY_KEYS",
+    "ENGINES",
     "N_CORNERS",
     "RAYLEIGH_KEY",
     "TwelveCornerCovariance",
