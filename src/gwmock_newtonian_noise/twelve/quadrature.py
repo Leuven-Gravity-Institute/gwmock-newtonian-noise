@@ -365,6 +365,14 @@ def _initial_nodes(frequency: float, extent: float, site: _Site) -> int:
     return _ladder_at_least(ceil(0.5 * phase) + 8)
 
 
+def _too_many_nodes(key: str, tolerance: float, frequency: float, max_nodes: int, nodes: int) -> RuntimeError:
+    """Return the error for a node count that would exceed ``max_nodes`` (``nodes`` is the last/needed rung)."""
+    return RuntimeError(
+        f"the {key} quadrature needs more than max_nodes={max_nodes} nodes to reach tolerance "
+        f"{tolerance:g} at {frequency} Hz (reached {nodes}); raise max_nodes or use engine='grid'."
+    )
+
+
 def quadrature_unit_blocks(  # noqa: PLR0913 -- one argument per physically distinct input.
     frequencies: NDArray[np.float64],
     layout: TwelveMassLayout,
@@ -422,14 +430,13 @@ def quadrature_unit_blocks(  # noqa: PLR0913 -- one argument per physically dist
                 blocks[key][:, index], used[key][index] = evaluate(n_theta), n_theta
                 continue
             n = _initial_nodes(frequency, geometry.extent, site)
+            if n > max_nodes:  # reject before evaluating an oversized rule.
+                raise _too_many_nodes(key, tol, frequency, max_nodes, n)
             current = evaluate(n)
             while True:
                 finer = _next_rung(n, max_nodes)
                 if finer is None:
-                    raise RuntimeError(
-                        f"the {key} quadrature needs more than max_nodes={max_nodes} nodes to reach tolerance "
-                        f"{tol:g} at {frequency} Hz (stopped at {n}); raise max_nodes or use engine='grid'."
-                    )
+                    raise _too_many_nodes(key, tol, frequency, max_nodes, n)
                 refined = evaluate(finer)
                 if _relative_change(refined, current) <= tol:
                     blocks[key][:, index], used[key][index] = refined, finer

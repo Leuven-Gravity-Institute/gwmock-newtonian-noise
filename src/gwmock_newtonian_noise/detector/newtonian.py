@@ -55,6 +55,7 @@ PSD.
 
 from __future__ import annotations
 
+import operator
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -149,26 +150,39 @@ def surface_vertical_amplitude(frequency: float, config: RayleighWaveFieldConfig
 
 
 @lru_cache(maxsize=32)
+def _cached_gauss_legendre(n_nodes: int) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Return the cached Gauss-Legendre rule for a validated node count (see :func:`gauss_legendre`)."""
+    nodes, weights = np.polynomial.legendre.leggauss(n_nodes)
+    nodes.setflags(write=False)
+    weights.setflags(write=False)
+    return nodes, weights
+
+
 def gauss_legendre(n_nodes: int) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Return the cached Gauss-Legendre nodes and weights on ``[-1, 1]``.
 
     :func:`numpy.polynomial.legendre.leggauss` builds a companion matrix and runs an
     eigensolve, which is expensive for the many small rules the depth and radial
     quadratures request; the rule depends only on ``n_nodes``, so it is computed once.
+    The node count is validated before the cache is consulted, so a first and a repeated
+    call with the same argument behave identically.
 
     Args:
-        n_nodes: Number of nodes, a positive integer.
+        n_nodes: Number of nodes, a positive integer (``bool`` and non-integers are rejected).
 
     Returns:
         ``(nodes, weights)``, both read-only so a caller cannot corrupt the cache.
 
     Raises:
-        ValueError: If ``n_nodes`` is not a positive integer (from ``leggauss``).
+        ValueError: If ``n_nodes`` is not a positive integer.
     """
-    nodes, weights = np.polynomial.legendre.leggauss(n_nodes)
-    nodes.setflags(write=False)
-    weights.setflags(write=False)
-    return nodes, weights
+    try:
+        count = operator.index(n_nodes)
+    except TypeError:
+        count = 0
+    if isinstance(n_nodes, bool) or count < 1:
+        raise ValueError(f"n_nodes must be a positive integer, got {n_nodes!r}.")
+    return _cached_gauss_legendre(count)
 
 
 def _depth_integrals(

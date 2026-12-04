@@ -312,6 +312,27 @@ class TestConvergenceControl:
         with pytest.raises(RuntimeError, match="needs more than max_nodes=8"):
             quad.quadrature_unit_blocks(np.array([_frequency(30.0)]), LAYOUT, MEDIUM, CAVITY, max_nodes=8)
 
+    def test_oversized_first_rung_is_rejected_without_evaluation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An initial node count above max_nodes raises before any rule is evaluated; one that fits still refines."""
+        calls: list[int] = []
+        original = quad._unit_block
+
+        def counting(data, geometry, frequency, site):
+            calls.append(data.weights.size)
+            return original(data, geometry, frequency, site)
+
+        monkeypatch.setattr(quad, "_unit_block", counting)
+        with pytest.raises(RuntimeError, match="needs more than max_nodes=16"):
+            quad.quadrature_unit_blocks(np.array([_frequency(30.0)]), LAYOUT, MEDIUM, CAVITY, max_nodes=16)
+        assert calls == []
+        quad.quadrature_unit_blocks(np.array([0.05]), LAYOUT, MEDIUM, CAVITY, max_nodes=16)
+        assert calls  # a first rung that fits is evaluated and refined as before.
+
+    def test_no_finer_rung_within_max_nodes_raises(self) -> None:
+        """A first rung that fits but cannot be checked against a finer one within max_nodes also raises."""
+        with pytest.raises(RuntimeError, match=r"needs more than max_nodes=32.*reached 32"):
+            quad.quadrature_unit_blocks(np.array([_frequency(30.0)]), LAYOUT, MEDIUM, CAVITY, max_nodes=32)
+
     def test_relative_change_helper(self) -> None:
         """The normalised change is elementwise relative to the diagonal; a change where the diagonal is 0 is inf."""
         block = np.zeros((1, 2, 2), dtype=complex)

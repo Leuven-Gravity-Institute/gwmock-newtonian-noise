@@ -102,11 +102,17 @@ class TestGaussLegendreCache:
         with pytest.raises(ValueError, match="read-only"):
             first[1][0] = 0.0
 
-    @pytest.mark.parametrize("n_nodes", [0, -3])
-    def test_rejects_a_non_positive_node_count(self, n_nodes: int) -> None:
-        """The validation of ``leggauss`` is preserved."""
-        with pytest.raises(ValueError, match="positive integer"):
-            gauss_legendre(n_nodes)
+    @pytest.mark.parametrize("n_nodes", [0, -3, 2.5, 8.0, True, "4", None])
+    def test_rejects_an_invalid_node_count(self, n_nodes: object) -> None:
+        """Anything but a positive integer raises ValueError, on a cold and on a warm cache alike."""
+        gauss_legendre(8)  # warm the cache with a valid entry first.
+        for _ in range(2):
+            with pytest.raises(ValueError, match="positive integer"):
+                gauss_legendre(n_nodes)  # type: ignore[arg-type]
+
+    def test_accepts_numpy_integers(self) -> None:
+        """A numpy integer is a valid count and returns the same cached rule as the int."""
+        assert gauss_legendre(np.int64(16))[0] is gauss_legendre(16)[0]
 
 
 class TestDepthIntegrals:
