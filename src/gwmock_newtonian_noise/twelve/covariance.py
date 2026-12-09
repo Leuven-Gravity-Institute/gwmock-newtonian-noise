@@ -18,7 +18,8 @@ convention both engines share.
 No physics lives here. Every response comes from the existing field families:
 :class:`~gwmock_newtonian_noise.families.body.BodyWaveFamily` with
 ``free_surface=True`` (incident waves, free-surface reflections and the bulk plus
-areal gravity of the half space), :class:`~gwmock_newtonian_noise.families.response.CavityModel`
+areal gravity of the half space; ``free_surface=False`` selects the infinite medium on the
+direction grid, the counterpart of :mod:`gwmock_newtonian_noise.twelve.closed_form`), :class:`~gwmock_newtonian_noise.families.response.CavityModel`
 (the cavern term) and, optionally,
 :class:`~gwmock_newtonian_noise.families.rayleigh.RayleighFamily`. This module only
 
@@ -301,6 +302,7 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
     n_polar: int | None = None,
     n_azimuth: int | None = None,
     directional_density: SphereDensity = uniform_sphere_density,
+    free_surface: bool = True,
 ) -> TwelveCornerCovariance:
     """Return the per-corner 12-TM covariance of a half-space body-wave (+ Rayleigh) field.
 
@@ -330,14 +332,19 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
             exact.
         directional_density: Density of incident directions (default isotropic); the quadrature engine
             supports only the default.
+        free_surface: ``True`` (default): half space with a traction-free surface, incident directions
+            upgoing. ``False``: the infinite-medium limit, directions over the whole sphere and no
+            reflections (grid engine only; the depth of the layout then plays no role). Compare
+            :func:`~gwmock_newtonian_noise.twelve.closed_form.closed_form_covariance`, its closed form.
 
     Returns:
         The :class:`TwelveCornerCovariance`; ``metadata`` records the engine, the node count (per
         frequency and its maximum) or grid size, the tolerance and the run time.
 
     Raises:
-        ValueError: On invalid inputs, on options that belong to the other engine, or if the quadrature
-            engine is asked for masses at different depths or an anisotropic density.
+        ValueError: On invalid inputs, on options that belong to the other engine, if the quadrature
+            engine is asked for masses at different depths, an anisotropic density or no free surface, or
+            if a Rayleigh field is combined with ``free_surface=False``.
     """
     started = time.perf_counter()
     if engine not in ENGINES:
@@ -348,6 +355,10 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
         raise ValueError("n_polar and n_azimuth belong to engine='grid', not to the quadrature.")
     if engine == "quadrature" and directional_density is not uniform_sphere_density:
         raise ValueError("engine='quadrature' supports only the isotropic directional density; use engine='grid'.")
+    if engine == "quadrature" and not free_surface:
+        raise ValueError("free_surface=False (infinite medium) is available with engine='grid' only.")
+    if rayleigh is not None and not free_surface:
+        raise ValueError("a Rayleigh field is a surface wave and needs free_surface=True.")
     freqs = np.array(frequencies, dtype=float)
     if freqs.ndim != 1 or freqs.size == 0 or not np.all(np.isfinite(freqs)) or np.any(freqs <= 0.0):
         raise ValueError("frequencies must be a non-empty 1-D array of finite, strictly positive values.")
@@ -373,7 +384,7 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
             sv_psd=unit,
             sh_psd=unit,
             directional_density=directional_density,
-            free_surface=True,
+            free_surface=free_surface,
             n_polar=grid_polar,
             n_azimuth=grid_azimuth,
         )
@@ -405,6 +416,7 @@ def twelve_corner_covariance(  # noqa: PLR0913 -- one argument per physically di
     blocks = _combine(unit_blocks, level_arr, p_arr, rayleigh_level)
     metadata = {
         "engine": engine,
+        "free_surface": free_surface,
         **engine_metadata,
         "n_frequencies": int(freqs.size),
         "runtime_seconds": time.perf_counter() - started,
