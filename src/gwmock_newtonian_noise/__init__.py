@@ -14,6 +14,16 @@ from gwmock_newtonian_noise.provenance import (
 )
 from gwmock_newtonian_noise.rng import RNG_BIT_GENERATOR, create_generator
 from gwmock_newtonian_noise.simulator import BACKEND_NAME, NewtonianScaffoldSimulator
+from gwmock_newtonian_noise.twelve import (
+    TwelveCornerCovariance,
+    TwelveTestMassConfig,
+    compute_twelve_tm_covariance,
+    list_presets,
+    load_twelve_result,
+    p_equipartition,
+    per_type_psd,
+    save_twelve_result,
+)
 from gwmock_newtonian_noise.version import __version__
 
 __all__ = [
@@ -27,8 +37,16 @@ __all__ = [
     "NewtonianScaffoldSimulator",
     "RealizationProvenance",
     "StrainOnlyAdapter",
+    "TwelveCornerCovariance",
+    "TwelveTestMassConfig",
     "__version__",
     "analytic_covariance",
+    "compute_twelve_tm_covariance",
     "create_generator",
     "equicorrelation_matrix",
+    "list_presets",
+    "load_twelve_result",
+    "p_equipartition",
+    "per_type_psd",
+    "save_twelve_result",
 ]

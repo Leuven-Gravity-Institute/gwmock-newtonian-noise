@@ -53,6 +53,7 @@ nav = [
     { "Provenance" = "api/provenance.md" },
     { "Covariance" = "api/covariance.md" },
     { "Joint simulator" = "api/joint.md" },
+    { "Twelve test masses" = "api/twelve.md" },
     { "Simulator" = "api/simulator.md" },
     { "Compatibility adapter" = "api/adapter.md" },
     { "Utility" = [
