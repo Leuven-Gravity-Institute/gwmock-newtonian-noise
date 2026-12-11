@@ -1,4 +1,4 @@
-"""The shared joint-backend conformance suite, run against the public dummy and both of this package's backends.
+"""The shared joint-backend conformance suite, run against the public dummy and this package's three backends.
 
 Every backend is obtained the same way -- by name, through ``gwmock_noise``'s
 public entry-point discovery -- and must pass exactly the checks of the
@@ -17,6 +17,21 @@ from gwmock_noise.testing.joint_conformance import JointBackendCase, JointBacken
 
 from gwmock_newtonian_noise.config import NewtonianScaffoldConfig
 from gwmock_newtonian_noise.rng import RNG_BIT_GENERATOR
+from gwmock_newtonian_noise.twelve import TwelveTestMassConfig
+
+TWELVE_CONFIG = {
+    "medium": {"c_p": 5000.0, "c_s": 2500.0, "density": 2700.0},
+    "geometry": {
+        "d_itm": 64.12,
+        "d_etm": 536.35,
+        "cavity_length": 10_000.0,
+        "tube_spacing": 3.8,
+        "inner_arm": "positive",
+        "depth": 300.0,
+    },
+    "cavern_radius": 10.0,
+    "field": {"spectrum": 1e-12, "p": 1.0 / 3.0},
+}
 
 pytestmark = pytest.mark.unit
 
@@ -34,13 +49,27 @@ def _scaffold(seed: int | None) -> JointStrainWitnessSimulator:
     return load_joint_backend("newtonian_scaffold")(config)
 
 
-@pytest.fixture(params=["dummy_correlated", "newtonian_scaffold", "newtonian_rayleigh"], ids=lambda name: name)
+@pytest.fixture(
+    params=["dummy_correlated", "newtonian_scaffold", "newtonian_rayleigh", "newtonian_body12"], ids=lambda name: name
+)
 def joint_backend(request, joint_detector_config, joint_array) -> JointBackendCase:
     """Each registered backend, loaded through the public discovery surface."""
     if request.param == "dummy_correlated":
         return JointBackendCase(request.param, _dummy, 64.0, "joint_dummy_correlated")
     if request.param == "newtonian_scaffold":
         return JointBackendCase(request.param, _scaffold, 64.0, request.param)
+
+    if request.param == "newtonian_body12":
+
+        def body12(seed: int | None) -> JointStrainWitnessSimulator:
+            return load_joint_backend("newtonian_body12")(
+                TwelveTestMassConfig.model_validate(TWELVE_CONFIG),
+                sampling_frequency=16.0,
+                segment_duration=2.0,
+                seed=seed,
+            )
+
+        return JointBackendCase(request.param, body12, 16.0, request.param)
 
     def physical(seed: int | None) -> JointStrainWitnessSimulator:
         return load_joint_backend("newtonian_rayleigh")(
@@ -57,7 +86,9 @@ class TestConformance(JointBackendConformance):
 class TestPrivateProvenance:
     """This package's backends record more provenance than the shared contract requires."""
 
-    @pytest.mark.parametrize("joint_backend", ["newtonian_scaffold", "newtonian_rayleigh"], indirect=True)
+    @pytest.mark.parametrize(
+        "joint_backend", ["newtonian_scaffold", "newtonian_rayleigh", "newtonian_body12"], indirect=True
+    )
     def test_provenance_names_the_bit_generator_and_channel_order(self, joint_backend: JointBackendCase) -> None:
         """Provenance names this package's bit generator and every realized channel once."""
         simulator = joint_backend.build(3)

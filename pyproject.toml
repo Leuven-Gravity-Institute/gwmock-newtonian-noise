@@ -51,6 +51,7 @@ gwmock-newtonian-noise = "gwmock_newtonian_noise.cli.main:app"
 [project.entry-points."gwmock_noise.joint_backends"]
 newtonian_scaffold = "gwmock_newtonian_noise.simulator:NewtonianScaffoldSimulator"
 newtonian_rayleigh = "gwmock_newtonian_noise.joint:NewtonianJointSimulator"
+newtonian_body12 = "gwmock_newtonian_noise.twelve.backend:TwelveTestMassJointSimulator"
 
 [project.urls]
 Documentation = "https://leuven-gravity-institute.github.io/gwmock-newtonian-noise"

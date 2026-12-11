@@ -8,9 +8,11 @@ icon: material/api
 [`JointStrainWitnessSimulator`](https://github.com/Leuven-Gravity-Institute/gwmock-noise/blob/main/src/gwmock_noise/simulators/joint_protocol.py)
 protocol from the public `gwmock-noise` package.
 
-Two backends implement it: the physical `newtonian_rayleigh` backend
-([Joint simulator](joint)) and the physics-free `newtonian_scaffold` placeholder
-([Simulator](simulator)), kept for conformance tests.
+Three backends implement it: the physical `newtonian_rayleigh` backend
+([Joint simulator](joint)), the strain-only `newtonian_body12` backend of the
+twelve-test-mass model ([Twelve test masses](twelve)) and the physics-free
+`newtonian_scaffold` placeholder ([Simulator](simulator)), kept for conformance
+tests.
 
 ## Main Sections
 
