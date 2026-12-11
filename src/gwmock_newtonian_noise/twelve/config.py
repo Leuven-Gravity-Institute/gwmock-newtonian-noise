@@ -194,7 +194,9 @@ class MediumConfig(BaseModel):
 
     @model_validator(mode="after")
     def _check_medium(self) -> Self:
-        """Let the medium class validate the values."""
+        """Require finite values, then let the medium class validate the speed order."""
+        if not all(np.isfinite(v) for v in (self.c_p, self.c_s, self.density)):
+            raise ValueError("c_p, c_s and density must be finite.")
         self.to_medium()
         return self
 

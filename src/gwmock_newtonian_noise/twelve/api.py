@@ -212,7 +212,9 @@ def _to_jsonable(value: Any) -> Any:
     """Return ``value`` with mappings as dicts, tuples as lists and NumPy scalars as Python numbers."""
     if isinstance(value, Mapping):
         return {str(key): _to_jsonable(item) for key, item in value.items()}
-    if isinstance(value, tuple | list):
+    if isinstance(value, list):
+        raise TypeError("cannot store a list in the metadata (use a tuple): lists and tuples are not distinguished.")
+    if isinstance(value, tuple):
         return [_to_jsonable(item) for item in value]
     if isinstance(value, np.generic):
         return value.item()
@@ -222,7 +224,7 @@ def _to_jsonable(value: Any) -> Any:
 
 
 def _from_jsonable(value: Any) -> Any:
-    """Invert :func:`_to_jsonable`: JSON lists become tuples (the metadata holds no lists)."""
+    """Invert :func:`_to_jsonable`: JSON lists become tuples (lists are rejected on saving)."""
     if isinstance(value, dict):
         return {key: _from_jsonable(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -241,7 +243,7 @@ def save_twelve_result(result: TwelveCornerCovariance, path: str | Path) -> None
         path: Target file; it is overwritten.
 
     Raises:
-        TypeError: If the metadata holds a value that cannot be stored.
+        TypeError: If the metadata holds a value that cannot be stored (a list, an object array, ...).
     """
     metadata = dict(result.metadata)
     arrays: dict[str, Any] = {name: getattr(result, name) for name in _ARRAY_FIELDS}
@@ -249,6 +251,8 @@ def save_twelve_result(result: TwelveCornerCovariance, path: str | Path) -> None
     for key, block in result.type_blocks.items():
         arrays[_TYPE_PREFIX + key] = block
     for key in [key for key, value in metadata.items() if isinstance(value, np.ndarray)]:
+        if metadata[key].dtype.hasobject:
+            raise TypeError(f"cannot store metadata array {key!r}: object arrays are not supported.")
         arrays[_METADATA_ARRAY_PREFIX + key] = metadata.pop(key)
     description = {
         "format_version": FORMAT_VERSION,
@@ -280,7 +284,9 @@ def load_twelve_result(path: str | Path) -> TwelveCornerCovariance:
         metadata = _from_jsonable(description["metadata"])
         for name in data.files:
             if name.startswith(_METADATA_ARRAY_PREFIX):
-                metadata[name.removeprefix(_METADATA_ARRAY_PREFIX)] = data[name]
+                array = data[name]
+                array.setflags(write=False)
+                metadata[name.removeprefix(_METADATA_ARRAY_PREFIX)] = array
         return TwelveCornerCovariance(
             **{name: data[name] for name in _ARRAY_FIELDS},
             corner_indices=tuple(tuple(int(i) for i in row) for row in data["corner_indices"]),

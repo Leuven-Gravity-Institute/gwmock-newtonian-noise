@@ -35,6 +35,7 @@ from gwmock_newtonian_noise.twelve import (
     save_twelve_result,
     twelve_corner_covariance,
 )
+from gwmock_newtonian_noise.twelve.config import MediumConfig
 
 FREQUENCIES = np.array([1.0, 3.0, 5.0])
 GRID = {"engine": "grid", "n_polar": 6, "n_azimuth": 12}
@@ -722,6 +723,53 @@ def test_save_rejects_metadata_it_cannot_store(tmp_path):
     )
     with pytest.raises(TypeError, match="cannot store metadata"):
         save_twelve_result(bad, tmp_path / "bad.npz")
+
+
+def _with_metadata(metadata):
+    """Return a result of the default configuration carrying ``metadata``."""
+    result = compute_twelve_tm_covariance(_config(), FREQUENCIES)
+    return TwelveCornerCovariance(
+        frequencies=result.frequencies,
+        corner_indices=result.corner_indices,
+        corner_blocks=result.corner_blocks,
+        coupling=result.coupling,
+        type_blocks=dict(result.type_blocks),
+        level=result.level,
+        p=result.p,
+        rayleigh_level=result.rayleigh_level,
+        metadata=metadata,
+    )
+
+
+def test_save_rejects_list_metadata(tmp_path):
+    """Lists are rejected because they would come back as tuples."""
+    with pytest.raises(TypeError, match="list"):
+        save_twelve_result(_with_metadata({"x": [1, 2]}), tmp_path / "list.npz")
+
+
+def test_save_rejects_object_arrays_before_writing(tmp_path):
+    """An object array in the metadata is rejected and no file is created."""
+    bad = _with_metadata({"x": np.array([object()], dtype=object)})
+    with pytest.raises(TypeError, match="object arrays"):
+        save_twelve_result(bad, tmp_path / "obj.npz")
+    assert not (tmp_path / "obj.npz").exists()
+
+
+def test_loaded_metadata_arrays_are_read_only(tmp_path):
+    """Metadata arrays are read-only after a round trip."""
+    save_twelve_result(_with_metadata({"x": np.arange(3.0)}), tmp_path / "arr.npz")
+    loaded = load_twelve_result(tmp_path / "arr.npz").metadata["x"]
+    assert not loaded.flags.writeable
+    np.testing.assert_array_equal(loaded, np.arange(3.0))
+
+
+@pytest.mark.parametrize("name", ["c_p", "c_s", "density"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_medium_rejects_non_finite_values(name, value):
+    """NaN and infinity are rejected for every medium value."""
+    values = {"c_p": 5000.0, "c_s": 2500.0, "density": 2700.0, name: value}
+    with pytest.raises(ValidationError):
+        MediumConfig(**values)
 
 
 # --- namespace -------------------------------------------------------------------------------------------------
