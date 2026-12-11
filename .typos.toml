@@ -20,6 +20,7 @@ extend-ignore-re = [
 ]
 
 [default.extend-words]
-# Matrix index (C_ba) and the journal abbreviation "Living Rev. Relativ."
+# Matrix index (C_ba), the journal abbreviation "Living Rev. Relativ.", and NumPy's ndarray.flags.writeable
 ba = "ba"
 relativ = "relativ"
+writeable = "writeable"

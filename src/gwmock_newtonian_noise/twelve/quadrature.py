@@ -359,6 +359,52 @@ def _relative_change(new: NDArray[np.complex128], old: NDArray[np.complex128]) -
     return float(np.max(difference[positive] / scale[positive], initial=0.0))
 
 
+def _horizontal_psd(wave_type: str, medium: ElasticHalfSpace, frequency: float, depth: float, n_nodes: int) -> float:
+    """Return the unit-power horizontal one-axis PSD at ``depth`` of one wave type on one node set."""
+    data = _angle_data(wave_type, medium.p_wave_speed / medium.s_wave_speed, n_nodes)
+    scale = 2.0 * np.pi * frequency / medium.s_wave_speed
+    displacement = np.einsum(
+        "cn,cni->ni", data.amplitude * np.exp(1j * scale * data.kappa_z * depth), data.polarization
+    )
+    horizontal = 0.5 * (np.abs(displacement[:, 0]) ** 2 + np.abs(displacement[:, 1]) ** 2)
+    return float(np.sum(data.weights * horizontal))
+
+
+def horizontal_psd_per_type(
+    frequency: float, medium: ElasticHalfSpace, depth: float, tolerance: float = DEFAULT_TOLERANCE
+) -> NDArray[np.float64]:
+    """Return the unit-power horizontal one-axis PSD ``(P, SV, SH)`` of the total free field at ``depth``.
+
+    ``h_tau = <(|u_x|^2 + |u_y|^2) / 2>`` over the upgoing incident directions of wave type ``tau`` with unit
+    incident amplitude PSD, ``u`` the sum of the incident wave and its three free-surface reflections. It is
+    azimuth independent, so the angle quadrature of this module (with the same automatic node count) is exact.
+
+    Args:
+        frequency: Frequency in hertz.
+        medium: The homogeneous half space.
+        depth: Depth in metres (``>= 0``).
+        tolerance: Relative tolerance of the node-count control.
+
+    Returns:
+        The ``(3,)`` array of ``h_P, h_SV, h_SH``.
+    """
+    phase = 2.0 * np.pi * frequency / medium.s_wave_speed * 2.0 * depth
+    result = np.empty(len(BODY_WAVE_TYPES))
+    for index, wave_type in enumerate(BODY_WAVE_TYPES):
+        nodes = _ladder_at_least(ceil(0.5 * phase) + 8)
+        value = _horizontal_psd(wave_type, medium, frequency, depth, nodes)
+        while (finer := _next_rung(nodes, DEFAULT_MAX_NODES)) is not None:
+            refined = _horizontal_psd(wave_type, medium, frequency, depth, finer)
+            converged = abs(refined - value) <= tolerance * abs(refined)
+            nodes, value = finer, refined
+            if converged:
+                break
+        else:
+            raise RuntimeError(f"the {wave_type} horizontal PSD did not converge within {DEFAULT_MAX_NODES} nodes.")
+        result[index] = value
+    return result
+
+
 def _initial_nodes(frequency: float, extent: float, site: _Site) -> int:
     """Return the first ladder rung for ``K = max(k d, 2 k z)`` with ``k = 2 pi f / c_S``."""
     phase = 2.0 * np.pi * frequency / site.medium.s_wave_speed * max(extent, 2.0 * site.depth)
