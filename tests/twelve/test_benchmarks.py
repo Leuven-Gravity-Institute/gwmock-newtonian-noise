@@ -272,7 +272,7 @@ class TestDeepLimit:
         assert _normalised_error(engine, benchmark) > 0.05
 
 
-class TestEt0360aBenchmark:
+class TestPublishedPairBenchmark:
     """The published ITM1-ITM2 benchmark: 65 m apart in a 60 degree V, 5000 / 2500 m/s, p = 1/3, 5 Hz."""
 
     FREQUENCY = 5.0
