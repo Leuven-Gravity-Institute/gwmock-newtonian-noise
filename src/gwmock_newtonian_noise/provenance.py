@@ -127,14 +127,12 @@ def source_state(package_dir: Path | None = None) -> SourceState:
     return SourceState(commit=commit, dirty=bool(status))
 
 
-class JointRealizationProvenance(BaseModel):
-    """Structured, JSON-serializable provenance for one physical joint realization.
+class SegmentedRealizationProvenance(BaseModel):
+    """Provenance fields shared by the backends whose process is a sequence of seeded segments.
 
-    Records everything a realization depends on: the package version and the
-    source tree's commit and dirty state, the seeded segmented process (root
-    entropy, segment length and the samples drawn), and fingerprints of the
-    per-mode response and analytic covariance the realization was synthesized
-    from. Only scalars and short name lists appear; no channel data does.
+    Records the package version and the source tree's commit and dirty state, and the seeded segmented
+    process (root entropy, segment length and the samples drawn). Only scalars and short name lists appear;
+    no channel data does.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -164,13 +162,40 @@ class JointRealizationProvenance(BaseModel):
     channel_order: tuple[str, ...]
     detector_channels: tuple[str, ...]
     witness_channels: tuple[str, ...]
-    responses_sha256: str
     covariance_sha256: str
-    array_manifest_sha256: str
 
     def to_dict(self) -> dict[str, Any]:
         """Return a plain, JSON-serializable ``dict`` for ``JointRealization.provenance``."""
         return self.model_dump(mode="json")
+
+
+class JointRealizationProvenance(SegmentedRealizationProvenance):
+    """Structured, JSON-serializable provenance for one physical joint realization.
+
+    Adds fingerprints of the per-mode response and the witness-array manifest the realization was synthesized
+    from to the fields of :class:`SegmentedRealizationProvenance`.
+    """
+
+    responses_sha256: str
+    array_manifest_sha256: str
+
+
+class TwelveRealizationProvenance(SegmentedRealizationProvenance):
+    """Structured, JSON-serializable provenance for one twelve-test-mass realization.
+
+    Adds the configuration the covariance was computed from to the fields of
+    :class:`SegmentedRealizationProvenance`: its hash, the engine, the preset (``None`` if the
+    configuration was explicit; a preset marks the result provisional) and the size of the coarse frequency
+    grid if the covariance was interpolated.
+    """
+
+    config_hash: str
+    engine: str
+    preset: str | None
+    provisional: bool
+    n_grid_points: int | None = Field(
+        description="Number of log-spaced frequencies the covariance was interpolated from; None if it is exact."
+    )
 
 
 __all__ = [
@@ -178,6 +203,8 @@ __all__ = [
     "PROVENANCE_SCHEMA_VERSION",
     "JointRealizationProvenance",
     "RealizationProvenance",
+    "SegmentedRealizationProvenance",
     "SourceState",
+    "TwelveRealizationProvenance",
     "source_state",
 ]

@@ -15,11 +15,11 @@ Rayleigh-wave seismic field, the Newtonian-noise strain response of the three ET
 triangle detectors, seismic witness sensors and arrays observing the same field,
 and the joint strain+witness covariance and realizations built from them.
 
-Two backends implement the optional
+Three backends implement the optional
 [`JointStrainWitnessSimulator` protocol](https://github.com/Leuven-Gravity-Institute/gwmock-noise/blob/main/src/gwmock_noise/simulators/joint_protocol.py)
 from the public
 [`gwmock-noise`](https://github.com/Leuven-Gravity-Institute/gwmock-noise)
-package, and both register themselves as `gwmock_noise.joint_backends` entry
+package, and all register themselves as `gwmock_noise.joint_backends` entry
 points, so `gwmock-noise` discovers them without importing this package
 directly:
 
@@ -28,6 +28,10 @@ directly:
   positive-semidefinite one-sided joint covariance and seeded realizations of a
   declared segmented process (see the module docstring for the process and the
   cross-spectrum sign convention).
+- `newtonian_body12`
+  (`gwmock_newtonian_noise.twelve.backend.TwelveTestMassJointSimulator`) —
+  strain only: seeded, segmented realizations of the three ET strains with the
+  twelve-test-mass covariance of a `TwelveTestMassConfig` (no witness channels).
 - `newtonian_scaffold`
   (`gwmock_newtonian_noise.simulator.NewtonianScaffoldSimulator`) — a
   physics-free placeholder (temporally white, fixed equicorrelation) kept for
