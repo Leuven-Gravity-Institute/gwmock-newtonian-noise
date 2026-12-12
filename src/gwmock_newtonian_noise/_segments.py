@@ -125,9 +125,13 @@ class SegmentedJointSimulator:
         """Return segment ``index`` of the declared process, ``(n_channel, segment_samples)``."""
         if self._cached_segment is not None and self._cached_segment[0] == index:
             return self._cached_segment[1]
-        stacked = self._synthesize_segment(segment_seed_sequence(int(self._entropy), index))
+        stacked = self._build_segment(index)
         self._cached_segment = (index, stacked)
         return stacked
+
+    def _build_segment(self, index: int) -> NDArray[np.float64]:
+        """Return segment ``index`` computed from the root entropy; independent segments by default."""
+        return self._synthesize_segment(segment_seed_sequence(int(self._entropy), index))
 
     def _draw(self, start: int, n_samples: int) -> NDArray[np.float64]:
         """Return samples ``start .. start + n_samples - 1`` of the declared process."""

@@ -50,7 +50,14 @@ def _scaffold(seed: int | None) -> JointStrainWitnessSimulator:
 
 
 @pytest.fixture(
-    params=["dummy_correlated", "newtonian_scaffold", "newtonian_rayleigh", "newtonian_body12"], ids=lambda name: name
+    params=[
+        "dummy_correlated",
+        "newtonian_scaffold",
+        "newtonian_rayleigh",
+        "newtonian_body12",
+        "newtonian_body12_seamless",
+    ],
+    ids=lambda name: name,
 )
 def joint_backend(request, joint_detector_config, joint_array) -> JointBackendCase:
     """Each registered backend, loaded through the public discovery surface."""
@@ -71,6 +78,19 @@ def joint_backend(request, joint_detector_config, joint_array) -> JointBackendCa
 
         return JointBackendCase(request.param, body12, 16.0, request.param)
 
+    if request.param == "newtonian_body12_seamless":
+
+        def body12_seamless(seed: int | None) -> JointStrainWitnessSimulator:
+            return load_joint_backend("newtonian_body12")(
+                TwelveTestMassConfig.model_validate(TWELVE_CONFIG),
+                sampling_frequency=16.0,
+                synthesis="seamless",
+                n_grid_points=96,
+                seed=seed,
+            )
+
+        return JointBackendCase(request.param, body12_seamless, 16.0, "newtonian_body12")
+
     def physical(seed: int | None) -> JointStrainWitnessSimulator:
         return load_joint_backend("newtonian_rayleigh")(
             joint_detector_config, joint_array, sampling_frequency=16.0, segment_duration=2.0, seed=seed
@@ -87,7 +107,9 @@ class TestPrivateProvenance:
     """This package's backends record more provenance than the shared contract requires."""
 
     @pytest.mark.parametrize(
-        "joint_backend", ["newtonian_scaffold", "newtonian_rayleigh", "newtonian_body12"], indirect=True
+        "joint_backend",
+        ["newtonian_scaffold", "newtonian_rayleigh", "newtonian_body12", "newtonian_body12_seamless"],
+        indirect=True,
     )
     def test_provenance_names_the_bit_generator_and_channel_order(self, joint_backend: JointBackendCase) -> None:
         """Provenance names this package's bit generator and every realized channel once."""

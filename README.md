@@ -30,8 +30,11 @@ directly:
   cross-spectrum sign convention).
 - `newtonian_body12`
   (`gwmock_newtonian_noise.twelve.backend.TwelveTestMassJointSimulator`) —
-  strain only: seeded, segmented realizations of the three ET strains with the
-  twelve-test-mass covariance of a `TwelveTestMassConfig` (no witness channels).
+  strain only: seeded realizations of the three ET strains with the
+  twelve-test-mass covariance of a `TwelveTestMassConfig` (no witness channels),
+  as independent segments (default) or, with `synthesis="seamless"`, as one
+  stationary series without segment joins (blocks of at least 64 s, a
+  `low_cutoff` below which the spectrum is zero).
 - `newtonian_scaffold`
   (`gwmock_newtonian_noise.simulator.NewtonianScaffoldSimulator`) — a
   physics-free placeholder (temporally white, fixed equicorrelation) kept for
