@@ -17,6 +17,7 @@ from gwmock_newtonian_noise.simulator import BACKEND_NAME, NewtonianScaffoldSimu
 from gwmock_newtonian_noise.twelve import (
     TwelveCornerCovariance,
     TwelveTestMassConfig,
+    TwelveTestMassJointSimulator,
     compute_twelve_tm_covariance,
     list_presets,
     load_twelve_result,
@@ -39,6 +40,7 @@ __all__ = [
     "StrainOnlyAdapter",
     "TwelveCornerCovariance",
     "TwelveTestMassConfig",
+    "TwelveTestMassJointSimulator",
     "__version__",
     "analytic_covariance",
     "compute_twelve_tm_covariance",

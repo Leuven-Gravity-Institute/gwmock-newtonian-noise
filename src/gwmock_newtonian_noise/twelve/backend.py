@@ -1,0 +1,298 @@
+"""Strain-only joint backend ``newtonian_body12`` for the public ``gwmock_noise`` protocol.
+
+:class:`TwelveTestMassJointSimulator` serves the twelve-test-mass covariance of
+:func:`~gwmock_newtonian_noise.twelve.api.compute_twelve_tm_covariance` as correlated Gaussian strain series
+for the three ET interferometers. It adds no physics: the ``(F, 3, 3)`` channel matrix comes from the
+configuration alone, and there are no witness channels (``witnesses == []``; asking for one raises
+``ValueError``).
+
+The declared seeded process is the one of :mod:`gwmock_newtonian_noise._segments`: independent, fixed-length
+segments of ``segment_duration``, segment ``k`` seeded by ``segment_seed_sequence(entropy, k)``, so a batch call
+and any chunking of a stream over the same samples are bit-identical. Estimators should use segment-aligned
+windows: a window that straddles a segment boundary sees a join of two independent draws.
+
+Within a segment the process has the channel matrix on the segment's :func:`numpy.fft.rfftfreq` grid, which is
+what :meth:`~TwelveTestMassJointSimulator.covariance` reports: the Fourier coefficients ``X = rfft(x)`` are
+drawn as ``X_k = sqrt(fs N / 2) L_k z_k`` with ``L_k L_k^H = C_k`` and ``z_k`` standard complex normal (real at
+the Nyquist bin, where the real part of ``C`` is used), so ``(2 / (fs N)) E[X_a conj(X_b)] = C_ab`` -- the
+package-wide cross-spectrum convention of :mod:`gwmock_newtonian_noise.covariance`. The DC bin carries no power:
+the model is defined for positive frequencies, so the DC row of the covariance is zero. ``C`` is factored with an
+eigendecomposition whose negative eigenvalues (round-off, or interpolation) are set to zero.
+
+By default the covariance is evaluated at every positive frequency of the segment grid, so it is exact. That costs
+about 1-3 ms per bin, and a segment of many samples has many bins (4096 s at 1024 Hz has 2.1 million, which is
+unusable): ``n_grid_points`` evaluates the model on that many log-spaced frequencies and
+interpolates (the diagonal in log-log, the complex coherence ``C_kl / sqrt(C_kk C_ll)`` in ``log f``, both by
+cubic splines) onto the segment grid; :meth:`~TwelveTestMassJointSimulator.covariance` then reports the
+interpolated matrix, which is also the one the realizations follow. The accuracy depends on the grid resolving
+the structure of the covariance (the free-surface oscillation has a period of order ``c_s / (2 depth)`` in
+frequency): compare against the exact grid for a given configuration before relying on a coarse one.
+"""
+
+from __future__ import annotations
+
+import warnings
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from gwmock_noise.simulators.joint_protocol import (
+    ChannelDomain,
+    ChannelKind,
+    ChannelMetadata,
+    JointCovariance,
+)
+from numpy.typing import NDArray
+from scipy.interpolate import CubicSpline
+
+from gwmock_newtonian_noise._segments import SegmentedJointSimulator, segment_sample_count, sha256_array
+from gwmock_newtonian_noise.provenance import TwelveRealizationProvenance, source_state
+from gwmock_newtonian_noise.rng import create_generator
+from gwmock_newtonian_noise.twelve.api import compute_twelve_tm_covariance
+from gwmock_newtonian_noise.twelve.config import TwelveTestMassConfig
+from gwmock_newtonian_noise.version import __version__
+
+#: The backend identifier recorded in provenance and metadata, and the name this class is registered under in
+#: ``[project.entry-points."gwmock_noise.joint_backends"]``.
+BACKEND_NAME = "newtonian_body12"
+#: Physical model identifier recorded in provenance and metadata.
+PHYSICAL_MODEL = "twelve_test_mass_body_wave_newtonian_noise_et_delta"
+#: Unit recorded for the three strain channels.
+STRAIN_UNIT = "strain"
+#: Number of interferometer channels.
+N_CHANNELS = 3
+#: Fewest log-spaced frequencies of a coarse grid (a cubic spline needs a few knots).
+MIN_GRID_POINTS = 4
+
+
+def _interpolate_channel_matrix(
+    grid: NDArray[np.float64], matrix: NDArray[np.complex128], frequencies: NDArray[np.float64]
+) -> NDArray[np.complex128]:
+    """Return ``matrix`` given on ``grid`` interpolated to ``frequencies`` (both strictly positive)."""
+    diagonal = np.real(np.diagonal(matrix, axis1=1, axis2=2))
+    if not np.all(diagonal > 0.0):
+        raise ValueError("n_grid_points needs a strictly positive spectrum on the whole grid; use the exact grid.")
+    log_grid, log_frequencies = np.log(grid), np.log(frequencies)
+    amplitude = np.exp(CubicSpline(log_grid, np.log(diagonal), axis=0)(log_frequencies))
+    scale = 1.0 / np.sqrt(diagonal)
+    coherence = matrix * scale[:, :, None] * scale[:, None, :]
+    interpolated = CubicSpline(log_grid, coherence.real, axis=0)(log_frequencies) + 1j * CubicSpline(
+        log_grid, coherence.imag, axis=0
+    )(log_frequencies)
+    # The coherence of a channel with itself is one; the spline cannot be trusted to keep that exactly.
+    interpolated[:, np.arange(N_CHANNELS), np.arange(N_CHANNELS)] = 1.0
+    root = np.sqrt(amplitude)
+    return interpolated * root[:, :, None] * root[:, None, :]
+
+
+def _factor(matrix: NDArray[np.complex128]) -> NDArray[np.complex128]:
+    """Return ``L`` with ``L L^H`` the Hermitian part of each ``(3, 3)`` slice, negative eigenvalues zeroed."""
+    hermitian = 0.5 * (matrix + np.conj(np.swapaxes(matrix, -1, -2)))
+    eigenvalues, vectors = np.linalg.eigh(hermitian)
+    return vectors * np.sqrt(np.clip(eigenvalues, 0.0, None))[..., None, :]
+
+
+class TwelveTestMassJointSimulator(SegmentedJointSimulator):
+    """Strain-only joint simulator of the twelve-test-mass Newtonian noise.
+
+    The three strain channels are the ET interferometers, in the order of the layout; ``witnesses`` is always
+    empty. The detector names, the sampling frequency and the segment length are fixed for the lifetime of an
+    instance (later calls may reorder the detectors but not change them).
+    """
+
+    def __init__(  # noqa: PLR0913 -- one parameter per physically distinct input.
+        self,
+        config: TwelveTestMassConfig | str | Path,
+        *,
+        sampling_frequency: float,
+        segment_duration: float,
+        detectors: Sequence[str] | None = None,
+        seed: int | None = None,
+        n_grid_points: int | None = None,
+    ) -> None:
+        """Compute the channel covariance of one segment.
+
+        Args:
+            config: The configuration, or the path of a YAML file holding it (relative curve files in it refer
+                to the file's directory). A preset in it makes the result provisional and warns.
+            sampling_frequency: Sampling frequency in hertz, strictly positive.
+            segment_duration: Length in seconds of one segment of the declared process; an integer number of
+                at least two samples.
+            detectors: The three channel names in interferometer order; default: the names of the layout.
+            seed: Integer seed of the declared process, or ``None`` for fresh OS entropy (recorded in
+                provenance, so still replayable).
+            n_grid_points: Evaluate the model on this many log-spaced frequencies and interpolate onto the
+                segment grid (at least four); ``None`` (default) evaluates every positive bin of the segment
+                grid, at about 1-3 ms per bin. Ignored (exact) if the grid has no more positive bins than this;
+                provenance records ``None`` then.
+
+        Raises:
+            TypeError: If ``config`` is neither a configuration nor a path.
+            ValueError: On invalid sampling frequency, segment length, detector names or ``n_grid_points``.
+        """
+        if isinstance(config, str | Path):
+            config = TwelveTestMassConfig.from_yaml_file(config)
+        if not isinstance(config, TwelveTestMassConfig):
+            raise TypeError(f"config must be a TwelveTestMassConfig or a path, got {type(config).__name__}.")
+        segment_samples = segment_sample_count(sampling_frequency, segment_duration)
+        names = tuple(config.geometry.to_layout().geometry.names) if detectors is None else tuple(detectors)
+        if len(names) != N_CHANNELS or len(set(names)) != N_CHANNELS or not all(isinstance(n, str) for n in names):
+            raise ValueError(f"detectors must be {N_CHANNELS} distinct names, got {names!r}.")
+        if n_grid_points is not None and n_grid_points < MIN_GRID_POINTS:
+            raise ValueError(f"n_grid_points must be at least {MIN_GRID_POINTS}, got {n_grid_points}.")
+
+        self._config = config
+        self._init_process(
+            detector_names=names,
+            witness_names=(),
+            sampling_frequency=sampling_frequency,
+            segment_duration=segment_duration,
+            segment_samples=segment_samples,
+            seed=seed,
+        )
+        self._frequencies = np.fft.rfftfreq(segment_samples, d=1.0 / self._sampling_frequency)
+        self._matrix, self._run_metadata, caught = self._channel_matrix(n_grid_points)
+        for warning in caught:  # Re-issued here so that the warning points at the caller of the constructor.
+            warnings.warn(warning.message, stacklevel=2)
+        self._factor = _factor(self._matrix)
+        # At the Nyquist bin of an even segment the coefficient is real, so only the real part of C counts.
+        self._nyquist = segment_samples % 2 == 0
+        if self._nyquist:
+            self._factor[-1] = _factor(self._matrix[-1].real.astype(np.complex128))
+        self._fingerprint = sha256_array(self._matrix)
+        self._source = source_state()
+
+    def _channel_matrix(
+        self, n_grid_points: int | None
+    ) -> tuple[NDArray[np.complex128], dict[str, Any], list[warnings.WarningMessage]]:
+        """Return the ``(F, 3, 3)`` matrix (zero at DC), the metadata of the run and the warnings raised."""
+        positive = self._frequencies[1:]
+        coarse = n_grid_points is not None and positive.size > n_grid_points
+        grid = np.geomspace(positive[0], positive[-1], n_grid_points) if coarse else positive
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = compute_twelve_tm_covariance(self._config, grid)
+        values = result.channel_matrix
+        if coarse:
+            values = _interpolate_channel_matrix(grid, values, positive)
+        matrix = np.zeros((self._frequencies.size, N_CHANNELS, N_CHANNELS), dtype=np.complex128)
+        matrix[1:] = values
+        metadata = {key: result.metadata[key] for key in ("config_hash", "engine", "preset", "provisional")}
+        metadata["n_grid_points"] = n_grid_points if coarse else None
+        return matrix, metadata, caught
+
+    def _synthesize_segment(self, seed: np.random.SeedSequence) -> NDArray[np.float64]:
+        """Return one segment of the three strain series, ``(3, segment_samples)``, drawn from ``seed``."""
+        rng = create_generator(seed)
+        shape = (self._frequencies.size, N_CHANNELS)
+        white = (rng.standard_normal(shape) + 1j * rng.standard_normal(shape)) / np.sqrt(2.0)
+        if self._nyquist:
+            white[-1] = rng.standard_normal(N_CHANNELS)
+        coefficients = np.sqrt(self._sampling_frequency * self._segment_samples / 2.0) * np.einsum(
+            "fab,fb->af", self._factor, white
+        )
+        coefficients[:, 0] = 0.0
+        return np.fft.irfft(coefficients, n=self._segment_samples, axis=1)
+
+    def _validate_request(self, sampling_frequency: float, detectors: list[str], witnesses: list[str]) -> None:
+        """Validate one call's sampling frequency and channel lists against the fixed configuration."""
+        if not detectors:
+            raise ValueError("detectors must contain at least one detector.")
+        if witnesses:
+            raise ValueError(f"this backend has no witness channels (unsupported request: {sorted(witnesses)}).")
+        if len(set(detectors)) != len(detectors):
+            raise ValueError("detectors must not contain duplicates.")
+        if set(detectors) != set(self._detector_names):
+            raise ValueError(
+                "Changing the detector set after construction is unsupported "
+                f"(configured: {sorted(self._detector_names)}, requested: {sorted(detectors)})."
+            )
+        if sampling_frequency != self._sampling_frequency:
+            raise ValueError(
+                "Changing the sampling frequency after construction is unsupported "
+                f"(configured: {self._sampling_frequency} Hz, requested: {sampling_frequency} Hz)."
+            )
+
+    def covariance(self) -> JointCovariance:
+        """Return the one-sided strain cross-spectral density on the segment's rfft grid.
+
+        ``matrix[k, a, b]`` is in ``strain^2 / Hz``; the DC row is zero.
+        """
+        return JointCovariance(
+            frequencies=self._frequencies.copy(), matrix=self._matrix.copy(), channel_order=list(self._channel_order)
+        )
+
+    @property
+    def config(self) -> TwelveTestMassConfig:
+        """Return the configuration the covariance was computed from."""
+        return self._config
+
+    @property
+    def channel_metadata(self) -> dict[str, ChannelMetadata]:
+        """Return typed metadata for the three strain channels."""
+        return {
+            name: ChannelMetadata(
+                name=name,
+                kind=ChannelKind.STRAIN,
+                unit=STRAIN_UNIT,
+                domain=ChannelDomain.TIME,
+                sampling_frequency=self._sampling_frequency,
+                dtype="float64",
+            )
+            for name in self._detector_names
+        }
+
+    def _provenance(self, start: int, n_samples: int) -> TwelveRealizationProvenance:
+        """Return the provenance of the samples ``start .. start + n_samples - 1``."""
+        return TwelveRealizationProvenance(
+            backend=BACKEND_NAME,
+            source_commit=self._source.commit,
+            source_dirty=self._source.dirty,
+            physical_model=PHYSICAL_MODEL,
+            seed=self.seed,
+            seed_entropy=str(self._entropy),
+            sampling_frequency=self._sampling_frequency,
+            segment_duration=self._segment_duration,
+            segment_samples=self._segment_samples,
+            start_sample=start,
+            n_samples=n_samples,
+            channel_order=self._channel_order,
+            detector_channels=self._detector_names,
+            witness_channels=(),
+            covariance_sha256=self._fingerprint,
+            config_hash=self._run_metadata["config_hash"],
+            engine=self._run_metadata["engine"],
+            preset=self._run_metadata["preset"],
+            provisional=self._run_metadata["provisional"],
+            n_grid_points=self._run_metadata["n_grid_points"],
+        )
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        """Return simulator metadata (same role as ``NoiseSimulator.metadata``)."""
+        return {
+            "implementation": BACKEND_NAME,
+            "duration": self.duration,
+            "sampling_frequency": self.sampling_frequency,
+            "detectors": list(self.detectors),
+            "witnesses": list(self.witnesses),
+            "seed": self.seed,
+            BACKEND_NAME: {
+                "physical_model": PHYSICAL_MODEL,
+                "channel_order": list(self._channel_order),
+                "segment_duration": self._segment_duration,
+                "segment_samples": self._segment_samples,
+                "package_version": __version__,
+                "source_commit": self._source.commit,
+                "source_dirty": self._source.dirty,
+                "config_hash": self._run_metadata["config_hash"],
+                "engine": self._run_metadata["engine"],
+                "preset": self._run_metadata["preset"],
+                "provisional": self._run_metadata["provisional"],
+                "n_grid_points": self._run_metadata["n_grid_points"],
+            },
+        }
+
+
+__all__ = ["BACKEND_NAME", "PHYSICAL_MODEL", "STRAIN_UNIT", "TwelveTestMassJointSimulator"]

@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -45,14 +44,12 @@ from gwmock_noise.simulators.joint_protocol import (
     ChannelKind,
     ChannelMetadata,
     JointCovariance,
-    JointRealization,
 )
 from numpy.typing import NDArray
 
-from gwmock_newtonian_noise._sampling import sample_count
+from gwmock_newtonian_noise._segments import SegmentedJointSimulator, segment_sample_count, sha256_array
 from gwmock_newtonian_noise.detector.response import DetectorResponseConfig
 from gwmock_newtonian_noise.provenance import JointRealizationProvenance, source_state
-from gwmock_newtonian_noise.rng import segment_seed_sequence
 from gwmock_newtonian_noise.version import __version__
 from gwmock_newtonian_noise.witness.array import ArrayManifest, WitnessArray
 from gwmock_newtonian_noise.witness.response import (
@@ -69,16 +66,9 @@ BACKEND_NAME = "newtonian_rayleigh"
 PHYSICAL_MODEL = "rayleigh_wave_newtonian_noise_et_triangle_with_seismic_witnesses"
 #: Unit recorded for the three strain channels.
 STRAIN_UNIT = "strain"
-#: Fewest samples a segment can hold (a start and an end sample).
-_MIN_SEGMENT_SAMPLES = 2
 
 
-def _sha256_array(array: NDArray[Any]) -> str:
-    """Return the SHA-256 of an array's contiguous bytes."""
-    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
-
-
-class NewtonianJointSimulator:
+class NewtonianJointSimulator(SegmentedJointSimulator):
     """Physical joint strain+witness simulator implementing the public protocol.
 
     The detector channels are the triangle geometry's names and the witness
@@ -111,11 +101,7 @@ class NewtonianJointSimulator:
                 OS entropy (recorded in provenance, so still replayable).
             manifest_frequency: Frequency at which the array manifest is evaluated.
         """
-        if not sampling_frequency > 0.0:
-            raise ValueError(f"sampling_frequency must be greater than zero, got {sampling_frequency}.")
-        segment_samples = sample_count(segment_duration, sampling_frequency, "segment_duration")
-        if segment_samples < _MIN_SEGMENT_SAMPLES:
-            raise ValueError("segment_duration must span at least two samples.")
+        segment_samples = segment_sample_count(sampling_frequency, segment_duration)
         detector_names = detector_config.layout.geometry.names
         witness_names = array.channel_names
         if not witness_names:
@@ -123,12 +109,14 @@ class NewtonianJointSimulator:
 
         self._detector_config = detector_config
         self._array = array
-        self._detector_names = tuple(detector_names)
-        self._witness_names = tuple(witness_names)
-        self._channel_order = (*self._detector_names, *self._witness_names)
-        self._sampling_frequency = float(sampling_frequency)
-        self._segment_duration = float(segment_duration)
-        self._segment_samples = segment_samples
+        self._init_process(
+            detector_names=detector_names,
+            witness_names=witness_names,
+            sampling_frequency=sampling_frequency,
+            segment_duration=segment_duration,
+            segment_samples=segment_samples,
+            seed=seed,
+        )
 
         frequencies = np.fft.rfftfreq(segment_samples, d=1.0 / self._sampling_frequency)
         self._responses = joint_mode_responses(frequencies, detector_config, array)
@@ -136,23 +124,13 @@ class NewtonianJointSimulator:
             frequencies, detector_config, array, manifest_frequency, responses=self._responses
         )
         self._fingerprints = {
-            "responses_sha256": _sha256_array(self._responses),
-            "covariance_sha256": _sha256_array(self._analytic.matrix),
+            "responses_sha256": sha256_array(self._responses),
+            "covariance_sha256": sha256_array(self._analytic.matrix),
             "array_manifest_sha256": hashlib.sha256(
                 json.dumps(self._analytic.array_manifest.to_dict(), sort_keys=True).encode()
             ).hexdigest(),
         }
         self._source = source_state()
-
-        self.detectors = list(self._detector_names)
-        self.witnesses = list(self._witness_names)
-        self.duration = self._segment_duration
-        self.sampling_frequency = self._sampling_frequency
-        self.seed = seed
-
-        self._entropy: int | None = None
-        self._cursor = 0
-        self._cached_segment: tuple[int, NDArray[np.float64]] | None = None
 
     def _validate_request(self, sampling_frequency: float, detectors: list[str], witnesses: list[str]) -> None:
         """Validate one call's sampling frequency and channel lists against the fixed configuration."""
@@ -180,92 +158,17 @@ class NewtonianJointSimulator:
                 f"(configured: {self._sampling_frequency} Hz, requested: {sampling_frequency} Hz)."
             )
 
-    def _restart(self, seed: int | None) -> None:
-        """Restart the declared process from sample zero under ``seed``."""
-        self.seed = seed
-        self._entropy = int(np.random.SeedSequence(seed).entropy)
-        self._cursor = 0
-        self._cached_segment = None
-
-    def _segment(self, index: int) -> NDArray[np.float64]:
-        """Return segment ``index`` of the declared process, ``(n_channel, segment_samples)``."""
-        if self._cached_segment is not None and self._cached_segment[0] == index:
-            return self._cached_segment[1]
+    def _synthesize_segment(self, seed: np.random.SeedSequence) -> NDArray[np.float64]:
+        """Return one segment, ``(n_channel, segment_samples)``, drawn from ``seed``."""
         series = synthesize_joint(
             self._responses,
             self._detector_config,
             self._array,
             self._segment_duration,
             self._sampling_frequency,
-            segment_seed_sequence(int(self._entropy), index),
+            seed,
         )
-        stacked = np.stack([series[name] for name in self._channel_order])
-        self._cached_segment = (index, stacked)
-        return stacked
-
-    def _draw(self, start: int, n_samples: int) -> NDArray[np.float64]:
-        """Return samples ``start .. start + n_samples - 1`` of the declared process."""
-        output = np.empty((len(self._channel_order), n_samples), dtype=float)
-        filled = 0
-        while filled < n_samples:
-            segment, offset = divmod(start + filled, self._segment_samples)
-            take = min(self._segment_samples - offset, n_samples - filled)
-            output[:, filled : filled + take] = self._segment(segment)[:, offset : offset + take]
-            filled += take
-        return output
-
-    def generate_joint(
-        self,
-        duration: float,
-        sampling_frequency: float,
-        detectors: list[str],
-        witnesses: list[str],
-        seed: int | None = None,
-    ) -> JointRealization:
-        """Return the next ``duration`` seconds of the declared seeded process.
-
-        An integer ``seed`` (or the first call) restarts the process at sample
-        zero; ``seed=None`` on a started process continues from where the
-        previous call stopped.
-        """
-        self._validate_request(sampling_frequency, detectors, witnesses)
-        n_samples = sample_count(duration, sampling_frequency, "duration")
-        if seed is not None or self._entropy is None:
-            self._restart(seed if seed is not None else self.seed)
-        start = self._cursor
-        samples = self._draw(start, n_samples)
-        self._cursor = start + n_samples
-
-        self.duration = duration
-        self.detectors = list(detectors)
-        self.witnesses = list(witnesses)
-
-        index = {name: position for position, name in enumerate(self._channel_order)}
-        strain = {name: samples[index[name]].copy() for name in self.detectors}
-        witness = {name: samples[index[name]].copy() for name in self.witnesses}
-        return JointRealization(
-            strain=strain,
-            witness=witness,
-            channel_metadata=self.channel_metadata,
-            provenance=self._provenance(start, n_samples).to_dict(),
-        )
-
-    def generate_joint_stream(
-        self,
-        chunk_duration: float,
-        sampling_frequency: float,
-        detectors: list[str],
-        witnesses: list[str],
-        seed: int | None = None,
-    ) -> Iterator[JointRealization]:
-        """Yield consecutive ``chunk_duration`` chunks of the declared seeded process.
-
-        Concatenating the chunks reproduces, bit for bit, the batch
-        :meth:`generate_joint` call over the combined duration from the same seed.
-        """
-        while True:
-            yield self.generate_joint(chunk_duration, sampling_frequency, detectors, witnesses, seed)
-            seed = None
+        return np.stack([series[name] for name in self._channel_order])
 
     def covariance(self) -> JointCovariance:
         """Return the one-sided joint cross-spectral density on the segment's rfft grid.
@@ -288,11 +191,6 @@ class NewtonianJointSimulator:
     def array_manifest(self) -> ArrayManifest:
         """Return the typed witness-array manifest the covariance was built with."""
         return self._analytic.array_manifest
-
-    @property
-    def segment_samples(self) -> int:
-        """Return the number of samples in one segment of the declared process."""
-        return self._segment_samples
 
     @property
     def channel_metadata(self) -> dict[str, ChannelMetadata]:
