@@ -26,11 +26,11 @@ Gaussian process: nothing depends on the position relative to a block boundary.
   ``B``-tap filter (the bias is the difference between ``C`` and that interpolation, nil where ``C`` varies
   slowly on the scale ``fs / B``). For the smooth twelve-test-mass spectra tested the interpolation error is
   below ``1e-4`` of the PSD and ``1e-6`` of the complex coherence between grid frequencies, away from the first
-  0.1 Hz above ``low_cutoff``; structure narrower than ``fs / B`` (a spectral line) would be smoothed.
-* Below ``low_cutoff`` the spectrum is zero; above it the amplitude rises as ``sin^2`` over
-  :data:`LOW_CUTOFF_TAPER_WIDTH` (1 Hz), so the PSD is multiplied by that factor squared in
-  ``[low_cutoff, low_cutoff + 1 Hz]``. The filter's frequency response is smooth because of the ramp; a hard
-  edge would ring over the whole block. Take ``low_cutoff`` at least 1 Hz below the band of interest.
+  0.1 Hz above ``low_frequency_cutoff``; structure narrower than ``fs / B`` (a spectral line) would be smoothed.
+* Below ``low_frequency_cutoff`` the spectrum is zero; above it the amplitude rises as ``sin^2`` over
+  :data:`LOW_FREQUENCY_TAPER_WIDTH` (1 Hz), so the PSD is multiplied by that factor squared in
+  ``[low_frequency_cutoff, low_frequency_cutoff + 1 Hz]``. The filter's frequency response is smooth because of the ramp; a hard
+  edge would ring over the whole block. Take ``low_frequency_cutoff`` at least 1 Hz below the band of interest.
 """
 
 from __future__ import annotations
@@ -42,8 +42,8 @@ from gwmock_newtonian_noise.rng import create_generator, segment_seed_sequence
 
 #: Shortest block (and filter) in seconds: a frequency resolution of ``1/64`` Hz or finer.
 MIN_BLOCK_DURATION = 64.0
-#: Width in hertz of the amplitude ramp above ``low_cutoff``.
-LOW_CUTOFF_TAPER_WIDTH = 1.0
+#: Width in hertz of the amplitude ramp above ``low_frequency_cutoff``.
+LOW_FREQUENCY_TAPER_WIDTH = 1.0
 
 
 def hermitian_square_root(matrix: NDArray[np.complex128]) -> NDArray[np.complex128]:
@@ -58,9 +58,9 @@ def hermitian_square_root(matrix: NDArray[np.complex128]) -> NDArray[np.complex1
     return (vectors * root[..., None, :]) @ np.conj(np.swapaxes(vectors, -1, -2))
 
 
-def low_cutoff_ramp(frequencies: NDArray[np.float64], low_cutoff: float) -> NDArray[np.float64]:
-    """Return the amplitude factor: 0 below ``low_cutoff``, ``sin^2`` up to ``low_cutoff + 1 Hz``, then 1."""
-    position = np.clip((frequencies - low_cutoff) / LOW_CUTOFF_TAPER_WIDTH, 0.0, 1.0)
+def low_frequency_ramp(frequencies: NDArray[np.float64], low_frequency_cutoff: float) -> NDArray[np.float64]:
+    """Return the amplitude factor: 0 below ``low_frequency_cutoff``, ``sin^2`` up to ``low_frequency_cutoff + 1 Hz``, then 1."""
+    position = np.clip((frequencies - low_frequency_cutoff) / LOW_FREQUENCY_TAPER_WIDTH, 0.0, 1.0)
     return np.sin(0.5 * np.pi * position) ** 2
 
 
@@ -69,9 +69,9 @@ def channel_matrix_filter(
     *,
     block_samples: int,
     sampling_frequency: float,
-    low_cutoff: float,
+    low_frequency_cutoff: float,
 ) -> NDArray[np.float64]:
-    """Return the real matrix filter ``(n, n, B)`` whose cross-spectrum is ``matrix`` above ``low_cutoff``.
+    """Return the real matrix filter ``(n, n, B)`` whose cross-spectrum is ``matrix`` above ``low_frequency_cutoff``.
 
     Args:
         matrix: One-sided cross-spectral matrix ``(F, n, n)`` on the ``rfftfreq(B, 1 / fs)`` grid; the DC row
@@ -79,7 +79,7 @@ def channel_matrix_filter(
             the Fourier coefficient is real.
         block_samples: Number of samples ``B`` of the block, hence of taps.
         sampling_frequency: Sampling frequency in hertz.
-        low_cutoff: Frequency in hertz below which the spectrum is zero.
+        low_frequency_cutoff: Frequency in hertz below which the spectrum is zero.
 
     Returns:
         The taps ``h[a, b, m]``, delayed by ``B // 2`` samples so that they are causal (a common delay does
@@ -92,7 +92,7 @@ def channel_matrix_filter(
         values[-1] = values[-1].real
     root = (
         hermitian_square_root(values)
-        * (np.sqrt(0.5 * sampling_frequency) * low_cutoff_ramp(frequencies, low_cutoff))[:, None, None]
+        * (np.sqrt(0.5 * sampling_frequency) * low_frequency_ramp(frequencies, low_frequency_cutoff))[:, None, None]
     )
     taps = np.fft.irfft(np.moveaxis(root, 0, -1), n=block_samples, axis=-1)
     return np.roll(taps, block_samples // 2, axis=-1)
@@ -106,7 +106,7 @@ class SeamlessSynthesizer:
             ``unit^2 / Hz``.
         block_samples: Block length ``B`` in samples; at least ``64 fs`` (a resolution of ``1/64`` Hz or finer).
         sampling_frequency: Sampling frequency in hertz.
-        low_cutoff: Frequency in hertz below which the spectrum is zero (see the module docstring).
+        low_frequency_cutoff: Frequency in hertz below which the spectrum is zero (see the module docstring).
 
     Raises:
         ValueError: If the block is shorter than 64 s or the matrix does not match the grid.
@@ -118,7 +118,7 @@ class SeamlessSynthesizer:
         *,
         block_samples: int,
         sampling_frequency: float,
-        low_cutoff: float,
+        low_frequency_cutoff: float,
     ) -> None:
         """Build the filter; see the class docstring for the arguments."""
         if block_samples < MIN_BLOCK_DURATION * sampling_frequency - 1e-9:
@@ -133,9 +133,12 @@ class SeamlessSynthesizer:
         self._block = block_samples
         self._n_channels = matrix.shape[1]
         self._sampling_frequency = float(sampling_frequency)
-        self._low_cutoff = float(low_cutoff)
+        self._low_frequency_cutoff = float(low_frequency_cutoff)
         taps = channel_matrix_filter(
-            matrix, block_samples=block_samples, sampling_frequency=sampling_frequency, low_cutoff=low_cutoff
+            matrix,
+            block_samples=block_samples,
+            sampling_frequency=sampling_frequency,
+            low_frequency_cutoff=low_frequency_cutoff,
         )
         grid = np.fft.rfft(taps, axis=-1)
         self._target = 2.0 / sampling_frequency * np.einsum("abf,cbf->fac", grid, np.conj(grid))
@@ -154,9 +157,9 @@ class SeamlessSynthesizer:
         return self._sampling_frequency / self._block
 
     @property
-    def low_cutoff(self) -> float:
+    def low_frequency_cutoff(self) -> float:
         """Return the frequency in hertz below which the spectrum is zero."""
-        return self._low_cutoff
+        return self._low_frequency_cutoff
 
     def target_matrix(self) -> NDArray[np.complex128]:
         """Return the cross-spectrum ``(B // 2 + 1, n, n)`` the process has on the filter's own grid.
@@ -199,10 +202,10 @@ class SeamlessSynthesizer:
 
 
 __all__ = [
-    "LOW_CUTOFF_TAPER_WIDTH",
+    "LOW_FREQUENCY_TAPER_WIDTH",
     "MIN_BLOCK_DURATION",
     "SeamlessSynthesizer",
     "channel_matrix_filter",
     "hermitian_square_root",
-    "low_cutoff_ramp",
+    "low_frequency_ramp",
 ]

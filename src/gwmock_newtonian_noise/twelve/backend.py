@@ -13,7 +13,7 @@ windows: a window that straddles a segment boundary sees a join of two independe
 
 ``synthesis="seamless"`` replaces the segments by one stationary process (filtered white noise, see
 :mod:`gwmock_newtonian_noise.twelve.synthesis`): there are no joins, ``block_duration`` (at least 64 s) sets the
-frequency resolution ``fs / B`` and ``low_cutoff`` the frequency below which the spectrum is zero (take it at
+frequency resolution ``fs / B`` and ``low_frequency_cutoff`` the frequency below which the spectrum is zero (take it at
 least 1 Hz below the band of interest). Samples still depend only on ``(seed, absolute sample index)``. The rest
 of this docstring describes the default ``"segmented"`` process.
 
@@ -75,8 +75,8 @@ MIN_GRID_POINTS = 4
 SYNTHESES = ("segmented", "seamless")
 #: Block length in seconds of the seamless process when none is given.
 DEFAULT_BLOCK_DURATION = MIN_BLOCK_DURATION
-#: ``low_cutoff`` in hertz of the seamless process when none is given.
-DEFAULT_LOW_CUTOFF = 1.0
+#: ``low_frequency_cutoff`` in hertz of the seamless process when none is given.
+DEFAULT_LOW_FREQUENCY_CUTOFF = 1.0
 
 
 def _interpolate_channel_matrix(
@@ -125,7 +125,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         n_grid_points: int | None = None,
         synthesis: Literal["segmented", "seamless"] = "segmented",
         block_duration: float | None = None,
-        low_cutoff: float | None = None,
+        low_frequency_cutoff: float | None = None,
     ) -> None:
         """Compute the channel covariance of one segment.
 
@@ -148,9 +148,11 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             block_duration: ``"seamless"`` only: block (and filter) length in seconds, at least 64 s so that
                 the frequency resolution is ``1/64`` Hz or finer; an integer number of samples. Default 64 s.
                 The model is evaluated on that block's frequency grid, so the cost grows with it.
-            low_cutoff: ``"seamless"`` only: frequency in hertz below which the spectrum is zero; above it
+            low_frequency_cutoff: ``"seamless"`` only: frequency in hertz below which the spectrum is zero; above it
                 the amplitude rises over 1 Hz (the PSD is reduced there). Choose it at least 1 Hz below the
-                band of interest. Default 1 Hz.
+                band of interest. Default 1 Hz. This is the counterpart of gwmock-noise's
+                ``low_frequency_cutoff``, with a different edge: the spectrum is exactly zero below the value and
+                rises over the next hertz, instead of gwmock-noise's default 2 Hz edge and Tukey taper.
 
         Raises:
             TypeError: If ``config`` is neither a configuration nor a path.
@@ -161,13 +163,15 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             config = TwelveTestMassConfig.from_yaml_file(config)
         if not isinstance(config, TwelveTestMassConfig):
             raise TypeError(f"config must be a TwelveTestMassConfig or a path, got {type(config).__name__}.")
-        segment_duration, cutoff = self._resolve_synthesis(synthesis, segment_duration, block_duration, low_cutoff)
+        segment_duration, cutoff = self._resolve_synthesis(
+            synthesis, segment_duration, block_duration, low_frequency_cutoff
+        )
         segment_samples = segment_sample_count(sampling_frequency, segment_duration)
         if synthesis == "seamless":
             if segment_duration < MIN_BLOCK_DURATION:
                 raise ValueError(f"block_duration must be at least {MIN_BLOCK_DURATION:g} s, got {segment_duration}.")
             if cutoff >= sampling_frequency / 2.0:
-                raise ValueError(f"low_cutoff must lie below the Nyquist frequency, got {cutoff} Hz.")
+                raise ValueError(f"low_frequency_cutoff must lie below the Nyquist frequency, got {cutoff} Hz.")
         names = tuple(config.geometry.to_layout().geometry.names) if detectors is None else tuple(detectors)
         if len(names) != N_CHANNELS or len(set(names)) != N_CHANNELS or not all(isinstance(n, str) for n in names):
             raise ValueError(f"detectors must be {N_CHANNELS} distinct names, got {names!r}.")
@@ -188,14 +192,14 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         for warning in caught:  # Re-issued here so that the warning points at the caller of the constructor.
             warnings.warn(warning.message, stacklevel=2)
         self._synthesis = synthesis
-        self._low_cutoff = cutoff
+        self._low_frequency_cutoff = cutoff
         self._synthesizer: SeamlessSynthesizer | None = None
         if synthesis == "seamless":
             self._synthesizer = SeamlessSynthesizer(
                 self._matrix,
                 block_samples=segment_samples,
                 sampling_frequency=self._sampling_frequency,
-                low_cutoff=cutoff,
+                low_frequency_cutoff=cutoff,
             )
             self._matrix = self._synthesizer.target_matrix()
         else:
@@ -209,7 +213,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
 
     @staticmethod
     def _resolve_synthesis(
-        synthesis: str, segment_duration: float | None, block_duration: float | None, low_cutoff: float | None
+        synthesis: str, segment_duration: float | None, block_duration: float | None, low_frequency_cutoff: float | None
     ) -> tuple[float, float | None]:
         """Return the segment (or block) length and the low cutoff after checking the options belong together."""
         if synthesis not in SYNTHESES:
@@ -217,14 +221,14 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         if synthesis == "segmented":
             if segment_duration is None:
                 raise ValueError("segment_duration is required for synthesis='segmented'.")
-            if block_duration is not None or low_cutoff is not None:
-                raise ValueError("block_duration and low_cutoff apply to synthesis='seamless' only.")
+            if block_duration is not None or low_frequency_cutoff is not None:
+                raise ValueError("block_duration and low_frequency_cutoff apply to synthesis='seamless' only.")
             return segment_duration, None
         if segment_duration is not None:
             raise ValueError("segment_duration applies to synthesis='segmented'; use block_duration for 'seamless'.")
-        cutoff = DEFAULT_LOW_CUTOFF if low_cutoff is None else float(low_cutoff)
+        cutoff = DEFAULT_LOW_FREQUENCY_CUTOFF if low_frequency_cutoff is None else float(low_frequency_cutoff)
         if not cutoff >= 0.0:
-            raise ValueError(f"low_cutoff must be non-negative, got {low_cutoff}.")
+            raise ValueError(f"low_frequency_cutoff must be non-negative, got {low_frequency_cutoff}.")
         return (DEFAULT_BLOCK_DURATION if block_duration is None else block_duration), cutoff
 
     def _channel_matrix(
@@ -343,7 +347,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             provisional=self._run_metadata["provisional"],
             n_grid_points=self._run_metadata["n_grid_points"],
             synthesis=self._synthesis,
-            low_cutoff=self._low_cutoff,
+            low_frequency_cutoff=self._low_frequency_cutoff,
             frequency_resolution=self._sampling_frequency / self._segment_samples,
             **self._stream_description(),
         )
@@ -379,7 +383,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
                 "n_grid_points": self._run_metadata["n_grid_points"],
                 "synthesis": self._synthesis,
                 "block_duration": self._segment_duration if self._synthesis == "seamless" else None,
-                "low_cutoff": self._low_cutoff,
+                "low_frequency_cutoff": self._low_frequency_cutoff,
                 "frequency_resolution": self._sampling_frequency / self._segment_samples,
             },
         }

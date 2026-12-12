@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from gwmock_newtonian_noise.rng import RNG_BIT_GENERATOR, create_generator, segment_seed_sequence
+from gwmock_newtonian_noise.rng import RNG_BIT_GENERATOR, component_seed, create_generator, segment_seed_sequence
 
 pytestmark = pytest.mark.unit
 
@@ -67,3 +67,30 @@ def test_segment_seed_sequence_rejects_a_negative_segment() -> None:
     """There is no segment before the first."""
     with pytest.raises(ValueError, match="non-negative"):
         segment_seed_sequence(5, -1)
+
+
+class TestComponentSeed:
+    """The component seed is a fixed, documented function of the run seed, index and name."""
+
+    @pytest.mark.parametrize(
+        ("base_seed", "index", "name", "expected"),
+        [
+            (9, 0, "instrument", 15347991605048551989),
+            (9, 1, "newtonian", 12116555685563867900),
+            (0, 0, "a", 15191614733332941211),
+        ],
+    )
+    def test_values_are_pinned(self, base_seed: int, index: int, name: str, expected: int) -> None:
+        """Pinned values: a change of the scheme would silently change every composed run."""
+        assert component_seed(base_seed, index=index, simulator_name=name) == expected
+
+    def test_matches_gwmock_noise_when_it_still_exposes_its_scheme(self) -> None:
+        """Components are seeded as a composite of gwmock-noise simulators would seed them (skipped if renamed)."""
+        composite = pytest.importorskip("gwmock_noise.simulators.composite")
+        upstream = getattr(composite, "_stable_component_seed", None)
+        if upstream is None:
+            pytest.skip("gwmock-noise no longer exposes its component seed")
+        for base_seed, index, name in [(9, 0, "instrument"), (123456789, 3, "newtonian")]:
+            assert component_seed(base_seed, index=index, simulator_name=name) == upstream(
+                base_seed, index=index, simulator_name=name
+            )

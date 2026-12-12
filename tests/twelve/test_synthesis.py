@@ -23,12 +23,12 @@ import pytest
 from gwmock_newtonian_noise.twelve import TwelveTestMassConfig
 from gwmock_newtonian_noise.twelve.backend import TwelveTestMassJointSimulator
 from gwmock_newtonian_noise.twelve.synthesis import (
-    LOW_CUTOFF_TAPER_WIDTH,
+    LOW_FREQUENCY_TAPER_WIDTH,
     MIN_BLOCK_DURATION,
     SeamlessSynthesizer,
     channel_matrix_filter,
     hermitian_square_root,
-    low_cutoff_ramp,
+    low_frequency_ramp,
 )
 
 pytestmark = pytest.mark.unit
@@ -49,7 +49,7 @@ SITE = {
     "cavern_radius": 10.0,
     "field": {"spectrum": 1e-12, "p": 1.0 / 3.0},
 }
-#: Frequencies (hertz) on the periodogram grid, above ``low_cutoff + 1 Hz``, at which statistics are compared.
+#: Frequencies (hertz) on the periodogram grid, above ``low_frequency_cutoff + 1 Hz``, at which statistics are compared.
 TEST_FREQUENCIES = (2.5, 4.0, 6.0, 7.5)
 PAIRS = ((0, 1), (0, 2), (1, 2))
 
@@ -118,10 +118,10 @@ class TestFilter:
         np.testing.assert_allclose(hermitian_square_root(indefinite) ** 2, np.diag([1.0, 4.0, 0.0]), atol=1e-12)
 
     def test_the_ramp_is_zero_below_the_cutoff_and_one_a_width_above(self) -> None:
-        """Zero up to ``low_cutoff``, ``sin^2`` over one hertz, one above; monotonic."""
+        """Zero up to ``low_frequency_cutoff``, ``sin^2`` over one hertz, one above; monotonic."""
         frequencies = np.array([0.0, 0.9, 1.0, 1.5, 2.0, 3.0])
-        ramp = low_cutoff_ramp(frequencies, 1.0)
-        assert LOW_CUTOFF_TAPER_WIDTH == 1.0
+        ramp = low_frequency_ramp(frequencies, 1.0)
+        assert LOW_FREQUENCY_TAPER_WIDTH == 1.0
         np.testing.assert_allclose(ramp, [0.0, 0.0, 0.0, 0.5, 1.0, 1.0], atol=1e-12)
         assert np.all(np.diff(ramp) >= 0.0)
 
@@ -131,7 +131,9 @@ class TestFilter:
         n_bins = BLOCK_SAMPLES // 2 + 1
         a = rng.standard_normal((n_bins, 3, 3)) + 1j * rng.standard_normal((n_bins, 3, 3))
         matrix = a @ np.conj(np.swapaxes(a, -1, -2))
-        taps = channel_matrix_filter(matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_cutoff=0.0)
+        taps = channel_matrix_filter(
+            matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_frequency_cutoff=0.0
+        )
         assert taps.shape == (3, 3, BLOCK_SAMPLES)
         assert taps.dtype == np.float64
         grid = np.fft.rfft(taps, axis=-1)
@@ -149,7 +151,7 @@ class TestFilter:
         rng = np.random.default_rng(3)
         a = rng.standard_normal((samples // 2 + 1, 2, 2)) + 1j * rng.standard_normal((samples // 2 + 1, 2, 2))
         matrix = a @ np.conj(np.swapaxes(a, -1, -2))
-        synth = SeamlessSynthesizer(matrix, block_samples=samples, sampling_frequency=rate, low_cutoff=0.0)
+        synth = SeamlessSynthesizer(matrix, block_samples=samples, sampling_frequency=rate, low_frequency_cutoff=0.0)
         above = np.fft.rfftfreq(samples, 1 / rate) >= 1.0
         np.testing.assert_allclose(synth.target_matrix()[above], matrix[above], rtol=1e-9)
         assert synth.block(1, 0).shape == (2, samples)
@@ -158,13 +160,15 @@ class TestFilter:
         """Resolution ``fs / B``; the target is ``C`` times the ramp squared with zero DC."""
         n_bins = BLOCK_SAMPLES // 2 + 1
         matrix = np.broadcast_to(np.eye(3, dtype=complex), (n_bins, 3, 3)).copy()
-        synth = SeamlessSynthesizer(matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_cutoff=2.0)
+        synth = SeamlessSynthesizer(
+            matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_frequency_cutoff=2.0
+        )
         assert synth.block_samples == BLOCK_SAMPLES
         assert synth.frequency_resolution == FS / BLOCK_SAMPLES
-        assert synth.low_cutoff == 2.0
+        assert synth.low_frequency_cutoff == 2.0
         target = synth.target_matrix()
         frequencies = np.fft.rfftfreq(BLOCK_SAMPLES, 1 / FS)
-        expected = low_cutoff_ramp(frequencies, 2.0) ** 2
+        expected = low_frequency_ramp(frequencies, 2.0) ** 2
         expected[0] = 0.0
         np.testing.assert_allclose(target[:, 0, 0].real[:-1], expected[:-1], atol=1e-12)
         assert target is not synth.target_matrix()
@@ -177,11 +181,14 @@ class TestFilter:
                 np.ones((short // 2 + 1, 1, 1), dtype=complex),
                 block_samples=short,
                 sampling_frequency=FS,
-                low_cutoff=1.0,
+                low_frequency_cutoff=1.0,
             )
         with pytest.raises(ValueError, match="matrix must have shape"):
             SeamlessSynthesizer(
-                np.ones((10, 3, 3), dtype=complex), block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_cutoff=1.0
+                np.ones((10, 3, 3), dtype=complex),
+                block_samples=BLOCK_SAMPLES,
+                sampling_frequency=FS,
+                low_frequency_cutoff=1.0,
             )
         assert MIN_BLOCK_DURATION == 64.0
 
@@ -194,7 +201,7 @@ class TestFilter:
         matrix[:, 1, 1] = 2.0
         matrix[:, 0, 1] = matrix[:, 1, 0] = 0.3
         build = lambda: SeamlessSynthesizer(  # noqa: E731
-            matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_cutoff=0.5
+            matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_frequency_cutoff=0.5
         )
         long = build().draw(7, 0, 5 * BLOCK_SAMPLES)
         alone = build().draw(7, 3 * BLOCK_SAMPLES - 40, 100)
@@ -210,8 +217,12 @@ class TestFilter:
         """
         n_bins = BLOCK_SAMPLES // 2 + 1
         matrix = np.ones((n_bins, 1, 1), dtype=complex)
-        synth = SeamlessSynthesizer(matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_cutoff=0.0)
-        taps = channel_matrix_filter(matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_cutoff=0.0)
+        synth = SeamlessSynthesizer(
+            matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_frequency_cutoff=0.0
+        )
+        taps = channel_matrix_filter(
+            matrix, block_samples=BLOCK_SAMPLES, sampling_frequency=FS, low_frequency_cutoff=0.0
+        )
         exact = float(np.sum(taps[0, 0] ** 2))
         variance = np.mean(np.stack([synth.block(1, index)[0] ** 2 for index in range(4000)]), axis=0)
         sigma = np.sqrt(2.0 / (4000.0 * 100.0))
@@ -232,7 +243,7 @@ class TestBackendOptions:
         [
             ({"synthesis": "overlap"}, "synthesis must be one of"),
             ({"segment_duration": 64.0, "block_duration": 64.0}, "apply to synthesis='seamless' only"),
-            ({"segment_duration": 64.0, "low_cutoff": 1.0}, "apply to synthesis='seamless' only"),
+            ({"segment_duration": 64.0, "low_frequency_cutoff": 1.0}, "apply to synthesis='seamless' only"),
         ],
     )
     def test_segmented_refuses_the_seamless_parameters(self, kwargs, message) -> None:
@@ -245,9 +256,9 @@ class TestBackendOptions:
         [
             ({"segment_duration": 64.0}, "use block_duration"),
             ({"block_duration": 32.0}, "at least 64"),
-            ({"low_cutoff": -1.0}, "non-negative"),
-            ({"low_cutoff": float("nan")}, "non-negative"),
-            ({"low_cutoff": 8.0}, "below the Nyquist"),
+            ({"low_frequency_cutoff": -1.0}, "non-negative"),
+            ({"low_frequency_cutoff": float("nan")}, "non-negative"),
+            ({"low_frequency_cutoff": 8.0}, "below the Nyquist"),
         ],
     )
     def test_seamless_refuses_invalid_parameters(self, kwargs, message) -> None:
@@ -265,7 +276,7 @@ class TestBackendOptions:
         meta = seamless.metadata["newtonian_body12"]
         assert meta["synthesis"] == "seamless"
         assert meta["block_duration"] == 64.0
-        assert meta["low_cutoff"] == 1.0
+        assert meta["low_frequency_cutoff"] == 1.0
         assert seamless.segment_samples == BLOCK_SAMPLES
 
     def test_a_coarse_grid_is_recorded_and_follows_the_exact_model(self, seamless) -> None:
@@ -282,7 +293,7 @@ class TestBackendOptions:
         """Provenance names the synthesis, the cutoff, the resolution and the white-block seed streams."""
         provenance = seamless.generate_joint(10.0, FS, list(seamless.detectors), [], seed=4).provenance
         assert provenance["synthesis"] == "seamless"
-        assert provenance["low_cutoff"] == 1.0
+        assert provenance["low_frequency_cutoff"] == 1.0
         assert provenance["frequency_resolution"] == FS / BLOCK_SAMPLES
         assert "per white block" in provenance["rng_stream"]
         assert provenance["segment_duration"] == 64.0
@@ -292,7 +303,7 @@ class TestBackendOptions:
         """The segmented process records ``synthesis='segmented'``, no cutoff and its own stream rule."""
         provenance = segmented.generate_joint(8.0, FS, list(segmented.detectors), [], seed=4).provenance
         assert provenance["synthesis"] == "segmented"
-        assert provenance["low_cutoff"] is None
+        assert provenance["low_frequency_cutoff"] is None
         assert "per segment" in provenance["rng_stream"]
 
     def test_the_docstring_tells_the_user_where_to_put_the_cutoff(self) -> None:
@@ -316,7 +327,7 @@ class TestResolutionAndCutoff:
     def test_the_covariance_is_zero_below_the_cutoff_and_the_exact_model_above_the_ramp(
         self, seamless, segmented
     ) -> None:
-        """Zero below ``low_cutoff``; the unmodified model from ``low_cutoff + 1 Hz`` up; the ramp in between."""
+        """Zero below ``low_frequency_cutoff``; the unmodified model from ``low_frequency_cutoff + 1 Hz`` up; the ramp in between."""
         grid = seamless.covariance().frequencies
         mine, exact = seamless.covariance().matrix, segmented.covariance().matrix
         scale = np.max(np.abs(exact))
@@ -324,7 +335,7 @@ class TestResolutionAndCutoff:
         above = (grid >= 2.0) & (grid < FS / 2)
         np.testing.assert_allclose(mine[above], exact[above], rtol=1e-8, atol=1e-12 * scale)
         ramp = (grid > 1.0) & (grid < 2.0)
-        factor = low_cutoff_ramp(grid[ramp], 1.0) ** 2
+        factor = low_frequency_ramp(grid[ramp], 1.0) ** 2
         np.testing.assert_allclose(mine[ramp], exact[ramp] * factor[:, None, None], rtol=1e-8, atol=1e-12 * scale)
 
     def test_the_series_has_no_power_below_the_cutoff(self, long_series) -> None:

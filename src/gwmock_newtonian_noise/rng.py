@@ -26,6 +26,8 @@ Policy:
 
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 
 #: The only bit generator this package's RNG policy supports.
@@ -68,4 +70,24 @@ def segment_seed_sequence(entropy: int, segment: int) -> np.random.SeedSequence:
     return np.random.SeedSequence(entropy, spawn_key=(segment,))
 
 
-__all__ = ["RNG_BIT_GENERATOR", "create_generator", "segment_seed_sequence"]
+def component_seed(base_seed: int, *, index: int, simulator_name: str) -> int:
+    """Return the seed of one component of a composed run, derived from the run seed alone.
+
+    The scheme is the one gwmock-noise's composite simulator applies (a BLAKE2b digest of
+    ``"<base_seed>:<index>:<simulator_name>"`` read as a little-endian 64-bit integer), reproduced here so that
+    this package seeds its components exactly as a composite of gwmock-noise simulators would, without importing a
+    private name of that package.
+
+    Args:
+        base_seed: The run seed.
+        index: Position of the component in the composition.
+        simulator_name: Name of the component.
+
+    Returns:
+        A seed in ``[0, 2**64)``; the same arguments always give the same value.
+    """
+    payload = f"{base_seed}:{index}:{simulator_name}".encode()
+    return int.from_bytes(hashlib.blake2b(payload, digest_size=8).digest(), byteorder="little", signed=False)
+
+
+__all__ = ["RNG_BIT_GENERATOR", "component_seed", "create_generator", "segment_seed_sequence"]

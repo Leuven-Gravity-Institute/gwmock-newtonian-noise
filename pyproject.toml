@@ -31,6 +31,11 @@ dependencies = [
   "typer>=0.26.8",
 ]
 
+[project.optional-dependencies]
+# Only needed to run the `newtonian_body12_et` backend from a gwmock configuration file; the package itself
+# depends on gwmock-noise alone. 0.23.1 is the release this backend was checked against.
+gwmock = ["gwmock>=0.23.1"]
+
 [dependency-groups]
 dev = [
   "ruff>=0.17.6",
@@ -52,6 +57,9 @@ gwmock-newtonian-noise = "gwmock_newtonian_noise.cli.main:app"
 newtonian_scaffold = "gwmock_newtonian_noise.simulator:NewtonianScaffoldSimulator"
 newtonian_rayleigh = "gwmock_newtonian_noise.joint:NewtonianJointSimulator"
 newtonian_body12 = "gwmock_newtonian_noise.twelve.backend:TwelveTestMassJointSimulator"
+
+[project.entry-points."gwmock.noise"]
+newtonian_body12_et = "gwmock_newtonian_noise.gwmock_wrapper:NewtonianNoiseWithInstrument"
 
 [project.urls]
 Documentation = "https://leuven-gravity-institute.github.io/gwmock-newtonian-noise"
