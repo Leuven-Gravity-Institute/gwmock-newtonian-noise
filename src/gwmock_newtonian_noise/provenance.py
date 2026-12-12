@@ -185,8 +185,8 @@ class TwelveRealizationProvenance(SegmentedRealizationProvenance):
 
     Adds the configuration the covariance was computed from to the fields of
     :class:`SegmentedRealizationProvenance`: its hash, the engine, the preset (``None`` if the
-    configuration was explicit; a preset marks the result provisional) and the size of the coarse frequency
-    grid if the covariance was interpolated.
+    configuration was explicit; a preset marks the result provisional), the size of the coarse frequency
+    grid if the covariance was interpolated and the synthesis (``"seamless"`` records its low cutoff).
     """
 
     config_hash: str
@@ -195,6 +195,19 @@ class TwelveRealizationProvenance(SegmentedRealizationProvenance):
     provisional: bool
     n_grid_points: int | None = Field(
         description="Number of log-spaced frequencies the covariance was interpolated from; None if it is exact."
+    )
+    synthesis: str = Field(
+        default="segmented",
+        description=(
+            "'segmented': independent segments. 'seamless': one stationary filtered-white-noise process whose "
+            "block (recorded as the segment) and white blocks are the units of the seed streams."
+        ),
+    )
+    low_cutoff: float | None = Field(
+        default=None, description="Frequency in hertz below which a seamless process has no power; None if segmented."
+    )
+    frequency_resolution: float | None = Field(
+        default=None, description="Frequency resolution in hertz of the synthesis grid (sampling frequency / block)."
     )
 
 

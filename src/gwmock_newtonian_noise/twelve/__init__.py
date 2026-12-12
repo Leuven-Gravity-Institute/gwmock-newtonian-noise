@@ -1,8 +1,9 @@
 """Twelve-test-mass Newtonian-noise model of ET-Δ: public API, per-corner covariance engines and normalisations.
 
 Start with :class:`TwelveTestMassConfig` and :func:`compute_twelve_tm_covariance`; the ``newtonian_body12``
-joint backend :class:`TwelveTestMassJointSimulator` draws correlated strain series from the same configuration; the engines, the corner fields
-and the normalisations they use are exported as well.
+joint backend :class:`TwelveTestMassJointSimulator` draws correlated strain series from the same configuration,
+as independent segments or, with ``synthesis="seamless"``, as one stationary series (:class:`SeamlessSynthesizer`);
+the engines, the corner fields and the normalisations they use are exported as well.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from gwmock_newtonian_noise.twelve.covariance import (
 )
 from gwmock_newtonian_noise.twelve.normalisation import normalise_channel_mean, normalise_test_mass
 from gwmock_newtonian_noise.twelve.presets import list_presets, preset
+from gwmock_newtonian_noise.twelve.synthesis import SeamlessSynthesizer
 
 __all__ = [
     "N_CORNERS",
@@ -44,6 +46,7 @@ __all__ = [
     "MediumConfig",
     "NormalisationConfig",
     "NumericsConfig",
+    "SeamlessSynthesizer",
     "TwelveCornerCovariance",
     "TwelveTestMassConfig",
     "TwelveTestMassJointSimulator",

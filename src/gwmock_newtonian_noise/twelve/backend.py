@@ -11,6 +11,12 @@ segments of ``segment_duration``, segment ``k`` seeded by ``segment_seed_sequenc
 and any chunking of a stream over the same samples are bit-identical. Estimators should use segment-aligned
 windows: a window that straddles a segment boundary sees a join of two independent draws.
 
+``synthesis="seamless"`` replaces the segments by one stationary process (filtered white noise, see
+:mod:`gwmock_newtonian_noise.twelve.synthesis`): there are no joins, ``block_duration`` (at least 64 s) sets the
+frequency resolution ``fs / B`` and ``low_cutoff`` the frequency below which the spectrum is zero (take it at
+least 1 Hz below the band of interest). Samples still depend only on ``(seed, absolute sample index)``. The rest
+of this docstring describes the default ``"segmented"`` process.
+
 Within a segment the process has the channel matrix on the segment's :func:`numpy.fft.rfftfreq` grid, which is
 what :meth:`~TwelveTestMassJointSimulator.covariance` reports: the Fourier coefficients ``X = rfft(x)`` are
 drawn as ``X_k = sqrt(fs N / 2) L_k z_k`` with ``L_k L_k^H = C_k`` and ``z_k`` standard complex normal (real at
@@ -34,7 +40,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from gwmock_noise.simulators.joint_protocol import (
@@ -51,6 +57,7 @@ from gwmock_newtonian_noise.provenance import TwelveRealizationProvenance, sourc
 from gwmock_newtonian_noise.rng import create_generator
 from gwmock_newtonian_noise.twelve.api import compute_twelve_tm_covariance
 from gwmock_newtonian_noise.twelve.config import TwelveTestMassConfig
+from gwmock_newtonian_noise.twelve.synthesis import MIN_BLOCK_DURATION, SeamlessSynthesizer
 from gwmock_newtonian_noise.version import __version__
 
 #: The backend identifier recorded in provenance and metadata, and the name this class is registered under in
@@ -64,6 +71,12 @@ STRAIN_UNIT = "strain"
 N_CHANNELS = 3
 #: Fewest log-spaced frequencies of a coarse grid (a cubic spline needs a few knots).
 MIN_GRID_POINTS = 4
+#: The two declared processes: independent segments, or one stationary series made of overlapping blocks.
+SYNTHESES = ("segmented", "seamless")
+#: Block length in seconds of the seamless process when none is given.
+DEFAULT_BLOCK_DURATION = MIN_BLOCK_DURATION
+#: ``low_cutoff`` in hertz of the seamless process when none is given.
+DEFAULT_LOW_CUTOFF = 1.0
 
 
 def _interpolate_channel_matrix(
@@ -106,10 +119,13 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         config: TwelveTestMassConfig | str | Path,
         *,
         sampling_frequency: float,
-        segment_duration: float,
+        segment_duration: float | None = None,
         detectors: Sequence[str] | None = None,
         seed: int | None = None,
         n_grid_points: int | None = None,
+        synthesis: Literal["segmented", "seamless"] = "segmented",
+        block_duration: float | None = None,
+        low_cutoff: float | None = None,
     ) -> None:
         """Compute the channel covariance of one segment.
 
@@ -117,8 +133,8 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             config: The configuration, or the path of a YAML file holding it (relative curve files in it refer
                 to the file's directory). A preset in it makes the result provisional and warns.
             sampling_frequency: Sampling frequency in hertz, strictly positive.
-            segment_duration: Length in seconds of one segment of the declared process; an integer number of
-                at least two samples.
+            segment_duration: Length in seconds of one segment of the ``"segmented"`` process (required
+                there; an integer number of at least two samples). Not allowed for ``"seamless"``.
             detectors: The three channel names in interferometer order; default: the names of the layout.
             seed: Integer seed of the declared process, or ``None`` for fresh OS entropy (recorded in
                 provenance, so still replayable).
@@ -126,16 +142,32 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
                 segment grid (at least four); ``None`` (default) evaluates every positive bin of the segment
                 grid, at about 1-3 ms per bin. Ignored (exact) if the grid has no more positive bins than this;
                 provenance records ``None`` then.
+            synthesis: ``"segmented"`` (default): independent segments, with a join at each boundary.
+                ``"seamless"``: one stationary process, see :mod:`gwmock_newtonian_noise.twelve.synthesis`;
+                there is no boundary to avoid in an estimator.
+            block_duration: ``"seamless"`` only: block (and filter) length in seconds, at least 64 s so that
+                the frequency resolution is ``1/64`` Hz or finer; an integer number of samples. Default 64 s.
+                The model is evaluated on that block's frequency grid, so the cost grows with it.
+            low_cutoff: ``"seamless"`` only: frequency in hertz below which the spectrum is zero; above it
+                the amplitude rises over 1 Hz (the PSD is reduced there). Choose it at least 1 Hz below the
+                band of interest. Default 1 Hz.
 
         Raises:
             TypeError: If ``config`` is neither a configuration nor a path.
-            ValueError: On invalid sampling frequency, segment length, detector names or ``n_grid_points``.
+            ValueError: On invalid sampling frequency, segment or block length, detector names,
+                ``n_grid_points``, ``synthesis`` or a parameter that does not belong to the chosen synthesis.
         """
         if isinstance(config, str | Path):
             config = TwelveTestMassConfig.from_yaml_file(config)
         if not isinstance(config, TwelveTestMassConfig):
             raise TypeError(f"config must be a TwelveTestMassConfig or a path, got {type(config).__name__}.")
+        segment_duration, cutoff = self._resolve_synthesis(synthesis, segment_duration, block_duration, low_cutoff)
         segment_samples = segment_sample_count(sampling_frequency, segment_duration)
+        if synthesis == "seamless":
+            if segment_duration < MIN_BLOCK_DURATION:
+                raise ValueError(f"block_duration must be at least {MIN_BLOCK_DURATION:g} s, got {segment_duration}.")
+            if cutoff >= sampling_frequency / 2.0:
+                raise ValueError(f"low_cutoff must lie below the Nyquist frequency, got {cutoff} Hz.")
         names = tuple(config.geometry.to_layout().geometry.names) if detectors is None else tuple(detectors)
         if len(names) != N_CHANNELS or len(set(names)) != N_CHANNELS or not all(isinstance(n, str) for n in names):
             raise ValueError(f"detectors must be {N_CHANNELS} distinct names, got {names!r}.")
@@ -155,13 +187,45 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         self._matrix, self._run_metadata, caught = self._channel_matrix(n_grid_points)
         for warning in caught:  # Re-issued here so that the warning points at the caller of the constructor.
             warnings.warn(warning.message, stacklevel=2)
-        self._factor = _factor(self._matrix)
-        # At the Nyquist bin of an even segment the coefficient is real, so only the real part of C counts.
-        self._nyquist = segment_samples % 2 == 0
-        if self._nyquist:
-            self._factor[-1] = _factor(self._matrix[-1].real.astype(np.complex128))
+        self._synthesis = synthesis
+        self._low_cutoff = cutoff
+        self._synthesizer: SeamlessSynthesizer | None = None
+        if synthesis == "seamless":
+            self._synthesizer = SeamlessSynthesizer(
+                self._matrix,
+                block_samples=segment_samples,
+                sampling_frequency=self._sampling_frequency,
+                low_cutoff=cutoff,
+            )
+            self._matrix = self._synthesizer.target_matrix()
+        else:
+            self._factor = _factor(self._matrix)
+            # At the Nyquist bin of an even segment the coefficient is real, so only the real part of C counts.
+            self._nyquist = segment_samples % 2 == 0
+            if self._nyquist:
+                self._factor[-1] = _factor(self._matrix[-1].real.astype(np.complex128))
         self._fingerprint = sha256_array(self._matrix)
         self._source = source_state()
+
+    @staticmethod
+    def _resolve_synthesis(
+        synthesis: str, segment_duration: float | None, block_duration: float | None, low_cutoff: float | None
+    ) -> tuple[float, float | None]:
+        """Return the segment (or block) length and the low cutoff after checking the options belong together."""
+        if synthesis not in SYNTHESES:
+            raise ValueError(f"synthesis must be one of {SYNTHESES}, got {synthesis!r}.")
+        if synthesis == "segmented":
+            if segment_duration is None:
+                raise ValueError("segment_duration is required for synthesis='segmented'.")
+            if block_duration is not None or low_cutoff is not None:
+                raise ValueError("block_duration and low_cutoff apply to synthesis='seamless' only.")
+            return segment_duration, None
+        if segment_duration is not None:
+            raise ValueError("segment_duration applies to synthesis='segmented'; use block_duration for 'seamless'.")
+        cutoff = DEFAULT_LOW_CUTOFF if low_cutoff is None else float(low_cutoff)
+        if not cutoff >= 0.0:
+            raise ValueError(f"low_cutoff must be non-negative, got {low_cutoff}.")
+        return (DEFAULT_BLOCK_DURATION if block_duration is None else block_duration), cutoff
 
     def _channel_matrix(
         self, n_grid_points: int | None
@@ -182,8 +246,20 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         metadata["n_grid_points"] = n_grid_points if coarse else None
         return matrix, metadata, caught
 
+    def _build_segment(self, index: int) -> NDArray[np.float64]:
+        """Return segment ``index``: an independent draw, or the seamless block of that index."""
+        if self._synthesizer is not None:
+            return self._synthesizer.block(int(self._entropy), index)
+        return super()._build_segment(index)
+
     def _synthesize_segment(self, seed: np.random.SeedSequence) -> NDArray[np.float64]:
-        """Return one segment of the three strain series, ``(3, segment_samples)``, drawn from ``seed``."""
+        """Return one segment of the three strain series, ``(3, segment_samples)``, drawn from ``seed``.
+
+        Only the ``"segmented"`` process has independent segments; a seamless simulator builds its blocks in
+        :meth:`_build_segment`.
+        """
+        if self._synthesizer is not None:
+            raise RuntimeError("a seamless simulator has no independent segments; use _build_segment.")
         rng = create_generator(seed)
         shape = (self._frequencies.size, N_CHANNELS)
         white = (rng.standard_normal(shape) + 1j * rng.standard_normal(shape)) / np.sqrt(2.0)
@@ -266,7 +342,17 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             preset=self._run_metadata["preset"],
             provisional=self._run_metadata["provisional"],
             n_grid_points=self._run_metadata["n_grid_points"],
+            synthesis=self._synthesis,
+            low_cutoff=self._low_cutoff,
+            frequency_resolution=self._sampling_frequency / self._segment_samples,
+            **self._stream_description(),
         )
+
+    def _stream_description(self) -> dict[str, str]:
+        """Return the provenance field naming the seed streams of the declared process."""
+        if self._synthesis == "seamless":
+            return {"rng_stream": "SeedSequence(seed_entropy, spawn_key=(block,)) per white block"}
+        return {}
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -291,6 +377,10 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
                 "preset": self._run_metadata["preset"],
                 "provisional": self._run_metadata["provisional"],
                 "n_grid_points": self._run_metadata["n_grid_points"],
+                "synthesis": self._synthesis,
+                "block_duration": self._segment_duration if self._synthesis == "seamless" else None,
+                "low_cutoff": self._low_cutoff,
+                "frequency_resolution": self._sampling_frequency / self._segment_samples,
             },
         }
 
