@@ -54,6 +54,7 @@ nav = [
     { "Covariance" = "api/covariance.md" },
     { "Joint simulator" = "api/joint.md" },
     { "Twelve test masses" = "api/twelve.md" },
+    { "gwmock noise backend" = "api/gwmock.md" },
     { "Simulator" = "api/simulator.md" },
     { "Compatibility adapter" = "api/adapter.md" },
     { "Utility" = [

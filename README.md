@@ -34,7 +34,7 @@ directly:
   twelve-test-mass covariance of a `TwelveTestMassConfig` (no witness channels),
   as independent segments (default) or, with `synthesis="seamless"`, as one
   stationary series without segment joins (blocks of at least 64 s, a
-  `low_cutoff` below which the spectrum is zero).
+  `low_frequency_cutoff` below which the spectrum is zero).
 - `newtonian_scaffold`
   (`gwmock_newtonian_noise.simulator.NewtonianScaffoldSimulator`) — a
   physics-free placeholder (temporally white, fixed equicorrelation) kept for
@@ -42,6 +42,18 @@ directly:
 
 A compatibility adapter (`StrainOnlyAdapter`) lets existing `gwmock-noise`
 consumers receive strain-only output from either backend.
+
+## Use in gwmock
+
+The `newtonian_body12_et` noise backend (entry point of the group
+`gwmock.noise`,
+`gwmock_newtonian_noise.gwmock_wrapper.NewtonianNoiseWithInstrument`) sums the
+instrument noise of each interferometer, read from a PSD file per
+interferometer, and the correlated twelve-test-mass Newtonian noise on one
+sample grid, with one seed. Install `gwmock-newtonian-noise[gwmock]` and see
+[`docs/examples/gwmock_newtonian_noise.yaml`](docs/examples/gwmock_newtonian_noise.yaml)
+for a configuration. The instrument curves must not contain the modelled
+Newtonian noise.
 
 ## Installation
 

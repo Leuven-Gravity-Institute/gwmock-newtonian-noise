@@ -21,6 +21,8 @@ tests.
 - **[Provenance](provenance)** – machine-readable realization provenance.
 - **[Covariance](covariance)** – analytic covariance API.
 - **[Joint simulator](joint)** – the physical joint strain+witness backend.
+- **[gwmock noise backend](gwmock)** – instrument noise plus the correlated
+  twelve-test-mass Newtonian noise, for gwmock configuration files.
 - **[Simulator](simulator)** – the physics-free scaffold backend.
 - **[Compatibility adapter](adapter)** – strain-only view for legacy
   `gwmock-noise` consumers.

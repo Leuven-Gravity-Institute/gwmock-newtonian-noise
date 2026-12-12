@@ -203,7 +203,7 @@ class TwelveRealizationProvenance(SegmentedRealizationProvenance):
             "block (recorded as the segment) and white blocks are the units of the seed streams."
         ),
     )
-    low_cutoff: float | None = Field(
+    low_frequency_cutoff: float | None = Field(
         default=None, description="Frequency in hertz below which a seamless process has no power; None if segmented."
     )
     frequency_resolution: float | None = Field(
