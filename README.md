@@ -13,7 +13,9 @@
 gravitational-wave detectors such as the Einstein Telescope (ET): a
 Rayleigh-wave seismic field, the Newtonian-noise strain response of the three ET
 triangle detectors, seismic witness sensors and arrays observing the same field,
-and the joint strain+witness covariance and realizations built from them.
+and the joint strain+witness covariance and realizations built from them. It
+also provides the twelve-test-mass model of the correlated Newtonian noise of
+the three interferometers (see below).
 
 Three backends implement the optional
 [`JointStrainWitnessSimulator` protocol](https://github.com/Leuven-Gravity-Institute/gwmock-noise/blob/main/src/gwmock_noise/simulators/joint_protocol.py)
@@ -93,6 +95,68 @@ fixes a site: each lists its site parameters in `UNANCHORED_PARAMETERS`, none of
 which has a default, and every value used in the tests is illustrative. Layered
 Rayleigh modes, topography, attenuation, cavity scattering and free-surface
 effects on point sources are not modelled.
+
+## 12-test-mass correlated Newtonian noise
+
+`gwmock_newtonian_noise.twelve` computes the correlated Newtonian noise of the
+three interferometers of a triangular detector from the twelve cavity mirrors
+(test masses): a homogeneous half-space body-wave field with free-surface
+reflections, gravity of the bulk, the surface and the cavern, and the
+four-mirror strain of each interferometer. It returns the Hermitian $3\times 3$
+strain cross-spectral matrix, built from one independent $4\times 4$ block per
+corner of the triangle: correlations between corners about 10 km apart are not
+modelled. Site values are caller inputs; the two named presets are
+**provisional** and emit a warning. The model, its equations and its limits are
+described on the
+[model page](https://leuven-gravity-institute.github.io/gwmock-newtonian-noise/twelve_test_mass_model/).
+
+<!-- twelve-tm-example:start -->
+
+```python
+import warnings
+
+import numpy as np
+
+from gwmock_newtonian_noise.twelve import TwelveTestMassConfig, compute_twelve_tm_covariance
+
+# The preset is provisional (it warns); the seismic spectrum is always your input.
+config = TwelveTestMassConfig.model_validate({"preset": "et_lf_triangle", "field": {"spectrum": 1e-12, "p": 1.0 / 3.0}})
+frequencies = np.array([1.0, 3.0, 5.0, 10.0])
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    result = compute_twelve_tm_covariance(config, frequencies)
+
+matrix = result.channel_matrix  # (F, 3, 3), strain CSD in 1/Hz
+alpha = matrix[:, 0, 1] / np.sqrt(matrix[:, 0, 0].real * matrix[:, 1, 1].real)
+for frequency, value in zip(frequencies, alpha.real, strict=True):
+    print(f"alpha({frequency:g} Hz) = {value:+.3f}")
+```
+
+<!-- twelve-tm-example:end -->
+
+The strain-only backend `newtonian_body12` draws correlated realizations from
+the same configuration, and `newtonian_body12_et` adds instrument noise for
+gwmock (see above).
+
+### Migrating from 0.1
+
+Complex cross-spectra and covariances are now $S_{ab} \propto E[X_a X_b^{\ast}]$
+(Harms' convention, `X = numpy.fft.rfft(x)`): a pure delay $x_b(t) = x_a(t -
+\tau)$ gives $S_{ab} = S_{aa}\, e^{+2\pi i f\tau}$. Complex values computed or
+stored with 0.1 must be conjugated (`np.conj`). Note that
+`scipy.signal.csd(x, y)` estimates $E[X^{\ast} Y] = S_{xy}^{\ast}$ in this
+convention, so compare `S_xy` with `csd(y, x)`. Real PSDs and real (untimed,
+isotropic) matrices are unchanged. The convention is stated once in the
+docstring of `gwmock_newtonian_noise.covariance` and checked by
+`tests/core/test_csd_convention.py`.
+
+### Limitations
+
+Not modelled: layering, topography, attenuation, scattering by the cavern (the
+cavern is a small sphere, valid for $kR \ll 1$; no non-spherical halls or
+tunnels), rotations and tilt coupling, and correlations between corners (no 10
+km correlations). The Rayleigh component is optional and independent of the body
+waves. The presets are provisional and no site is built in.
 
 ## Development
 

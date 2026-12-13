@@ -46,6 +46,7 @@ Copyright &copy; 2026 Isaac C. F. Wong
 # Read more: https://zensical.org/docs/setup/navigation/
 nav = [
   { "Get Started" = "index.md" },
+  { "Twelve-test-mass model" = "twelve_test_mass_model.md" },
   { "API" = [
     { "Overview" = "api/index.md" },
     { "Configuration" = "api/config.md" },
@@ -53,6 +54,10 @@ nav = [
     { "Provenance" = "api/provenance.md" },
     { "Covariance" = "api/covariance.md" },
     { "Joint simulator" = "api/joint.md" },
+    { "Seismic field" = "api/seismic.md" },
+    { "Detector" = "api/detector.md" },
+    { "Witness sensors" = "api/witness.md" },
+    { "Field families" = "api/families.md" },
     { "Twelve test masses" = "api/twelve.md" },
     { "gwmock noise backend" = "api/gwmock.md" },
     { "LF/HF combination" = "api/combination.md" },
