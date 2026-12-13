@@ -53,7 +53,10 @@ interferometer, and the correlated twelve-test-mass Newtonian noise on one
 sample grid, with one seed. Install `gwmock-newtonian-noise[gwmock]` and see
 [`docs/examples/gwmock_newtonian_noise.yaml`](docs/examples/gwmock_newtonian_noise.yaml)
 for a configuration. The instrument curves must not contain the modelled
-Newtonian noise.
+Newtonian noise. With `mode="lfhf"` the backend also adds an independent
+high-frequency stream and an optional cavern-acoustic term and combines them
+with inverse-noise weights; the analytic weights and channel matrix are in
+`gwmock_newtonian_noise.combination` and need no simulator.
 
 ## Installation
 
