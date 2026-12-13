@@ -23,6 +23,8 @@ tests.
 - **[Joint simulator](joint)** – the physical joint strain+witness backend.
 - **[gwmock noise backend](gwmock)** – instrument noise plus the correlated
   twelve-test-mass Newtonian noise, for gwmock configuration files.
+- **[LF/HF combination](combination)** – inverse-noise weights, the analytic
+  combined channel matrix and the zero-phase filter that applies them.
 - **[Simulator](simulator)** – the physics-free scaffold backend.
 - **[Compatibility adapter](adapter)** – strain-only view for legacy
   `gwmock-noise` consumers.

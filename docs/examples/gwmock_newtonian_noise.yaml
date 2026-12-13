@@ -59,6 +59,18 @@ orchestration:
             # Optional. Length in seconds of the Newtonian-noise synthesis blocks, at least 64 (the default); the
             # frequency resolution is its inverse.
             block_duration: 64.0
+            # Optional: combine this run's low-frequency stream (instrument + Newtonian + acoustic) with an
+            # independent high-frequency stream by inverse-noise weights. The curves are two-column files like the
+            # instrument ones, must be positive and must cover `low_frequency_cutoff` up to the Nyquist frequency.
+            # mode: lfhf
+            # hf_psd_files: { E1: psd/hf_E1.txt, E2: psd/hf_E2.txt, E3: psd/hf_E3.txt }
+            # Optional cavern-acoustic strain PSD per interferometer, uncorrelated between them; `a_ac` scales its
+            # amplitude (0 switches it off).
+            # cavern_psd_files: { E1: psd/cav_E1.txt, E2: psd/cav_E2.txt, E3: psd/cav_E3.txt }
+            # a_ac: 1.0
+            # Optional amplitude mitigation factor of the seismic field, one number or one per corner (default:
+            # none). It divides the Newtonian-noise level by kappa squared.
+            # kappa: 1.0
         output:
             output_directory: noise
             file_name:
