@@ -38,16 +38,22 @@ of one block (64 s by default) between `low_frequency_cutoff` and the Nyquist
 frequency. The cost per bin grows with frequency (about 2 ms at a few hertz, 13
 ms at 200 Hz, 50 ms at 1 kHz on one core), and the quadrature engine stops
 converging at some kilohertz (near 1.9 kHz for the example site). At 4096 Hz
-that is 131 072 bins and about two hours before the failure. Two options make
-high rates affordable:
+that is 131 072 bins; before the fail-fast check described below, a run spent
+about two hours on them and then failed. Two options make high rates affordable:
 
-- `nn_high_frequency_cutoff` (hertz): the Newtonian noise is zero at and above
-  this frequency, and its amplitude falls as `sin²` over the hertz below it (the
-  mirror image of the low-frequency ramp), so the model is evaluated only below
-  it. The instrument noise keeps the full band. Choose a frequency where the
-  Newtonian noise is far below the instrument noise. Above the cutoff the
-  channel PSD is the instrument PSD and the cross-spectra are zero; the LF/HF
-  weights and `combined_covariance()` use the faded matrix.
+- `nn_high_frequency_cutoff` (hertz): the Newtonian-noise matrix is zero at and
+  above this frequency on the block grid, and its amplitude falls as `sin²` over
+  the hertz below it (the mirror image of the low-frequency ramp), so the model
+  is evaluated only below it. The synthesis filter reproduces the matrix exactly
+  at the grid frequencies and interpolates between them, so the Newtonian noise
+  in the samples is zero there at the grid frequencies (up to round-off) and
+  approximately zero between them. The instrument noise keeps the full band.
+  Choose a frequency where the Newtonian noise is far below the instrument
+  noise. Above the cutoff the Newtonian-noise term of the analytic spectra is
+  zero in both modes: with `mode="lf"` the channel PSD is the instrument PSD and
+  the cross-spectra are zero; with `mode="lfhf"` the output is still the
+  weighted combination of the instrument (LF) and HF noise (and the acoustic
+  term). The LF/HF weights and `combined_covariance()` use the faded matrix.
 - `n_grid_points`: evaluate the model at that many log-spaced frequencies
   between the two cutoffs and interpolate onto the block grid (the PSD in
   log-log, the complex coherence in `log f`). Without it every bin is evaluated

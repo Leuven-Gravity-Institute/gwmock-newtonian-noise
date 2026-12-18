@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from scipy.signal import welch
 
+from gwmock_newtonian_noise.provenance import JOINT_PROVENANCE_SCHEMA_VERSION, TWELVE_PROVENANCE_SCHEMA_VERSION
 from gwmock_newtonian_noise.twelve import TwelveTestMassConfig, compute_twelve_tm_covariance
 from gwmock_newtonian_noise.twelve import backend as backend_module
 from gwmock_newtonian_noise.twelve.backend import BACKEND_NAME, TwelveTestMassJointSimulator
@@ -167,6 +168,13 @@ class TestHighFrequencyCutoff:
             realization = simulator.generate_joint(4.0, FS, list(simulator.detectors), [], seed=1)
             assert realization.provenance["high_frequency_cutoff"] == recorded
             assert simulator.metadata[BACKEND_NAME]["high_frequency_cutoff"] == recorded
+
+    def test_schema_version_marks_the_cutoff_field(self) -> None:
+        """The twelve-test-mass record carries its own schema version, bumped with the cutoff field."""
+        simulator = _segmented()
+        provenance = simulator.generate_joint(4.0, FS, list(simulator.detectors), [], seed=1).provenance
+        assert provenance["schema_version"] == TWELVE_PROVENANCE_SCHEMA_VERSION == 2
+        assert JOINT_PROVENANCE_SCHEMA_VERSION == 1  # the newtonian_rayleigh record is unchanged
 
 
 class TestBandLimitedEvaluation:

@@ -34,9 +34,11 @@ targets in the band from ``low_frequency_cutoff + 1`` Hz up to 1 Hz below the Ny
 
 At high sampling rates the cost of building the backend is the Newtonian-noise model, evaluated at every frequency
 bin of one block up to the Nyquist frequency (2 ms per bin at a few hertz, about 50 ms at 1 kHz; the quadrature
-engine stops converging at some kilohertz). ``nn_high_frequency_cutoff`` sets the Newtonian noise to zero from that
-frequency up (with a 1 Hz fade below it), so the model is evaluated only below it, and ``n_grid_points`` evaluates
-it on that many log-spaced frequencies and interpolates. The instrument noise is not affected. The highest frequency
+engine stops converging at some kilohertz). ``nn_high_frequency_cutoff`` sets the Newtonian-noise matrix to zero
+on the block grid from that frequency up (with a 1 Hz fade below it), so the model is evaluated only below it. The synthesized Newtonian noise
+is then zero there at the grid frequencies (up to round-off) and approximately zero between them: the filter
+interpolates between grid frequencies, see :mod:`gwmock_newtonian_noise.twelve.synthesis`. ``n_grid_points``
+evaluates the model on that many log-spaced frequencies and interpolates. The instrument noise is not affected. The highest frequency
 is evaluated first, so a model that cannot reach the Nyquist frequency raises :class:`ValueError` before the lower
 frequencies are computed.
 
@@ -331,8 +333,9 @@ class NewtonianNoiseWithInstrument:
                 ``None``: no mitigation (a factor of one, never an assumed one of three). It is applied once,
                 as the corner's ``level_factor``, so it cannot be combined with a ``level_factor`` other than
                 one in the configuration, nor with a normalisation of the configuration.
-            nn_high_frequency_cutoff: Frequency in hertz at and above which the Newtonian noise is zero; its
-                amplitude falls over the last hertz below it. More than 2 Hz above ``low_frequency_cutoff`` and at
+            nn_high_frequency_cutoff: Frequency in hertz at and above which the Newtonian-noise matrix is zero on
+                the block grid (the samples follow it exactly at the grid frequencies and approximately between
+                them); its amplitude falls over the last hertz below it. More than 2 Hz above ``low_frequency_cutoff`` and at
                 most the Nyquist frequency. Default ``None``: Newtonian noise up to the Nyquist frequency. Take it
                 where the Newtonian noise is far below the instrument noise (for example 200 Hz); it is the
                 setting that makes high sampling rates affordable.

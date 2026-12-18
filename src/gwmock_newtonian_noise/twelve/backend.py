@@ -28,8 +28,12 @@ eigendecomposition whose negative eigenvalues (round-off, or interpolation) are 
 ``high_frequency_cutoff`` (either synthesis) band-limits the process from above: the amplitude falls as ``sin^2``
 over the last hertz below the cutoff (the mirror image of the low-frequency ramp, see
 :func:`~gwmock_newtonian_noise.twelve.synthesis.high_frequency_ramp`), so the PSD is multiplied by that factor
-squared there and is exactly zero at and above the cutoff. The fade is applied to the matrix before it is factored
-(or the filter designed), so :meth:`~TwelveTestMassJointSimulator.covariance` and the realizations agree. Use it
+squared there. The channel matrix, and so :meth:`~TwelveTestMassJointSimulator.covariance`, is exactly zero at
+and above the cutoff on the segment (or block) frequency grid. The fade is applied to the matrix before it is
+factored (or the filter designed), so the realizations follow it: a segmented draw has power only on that grid,
+while the seamless filter reproduces the matrix exactly at the grid frequencies only and follows the interpolation
+of a finite filter between them (see :mod:`gwmock_newtonian_noise.twelve.synthesis`), so its output spectrum above
+the cutoff is zero at the grid frequencies (up to round-off) but not necessarily between them. Use it
 at high sampling rates: the Newtonian noise falls steeply with frequency, the model costs more per frequency the
 higher the frequency, and the quadrature engine stops converging at some kilohertz (the exact frequency depends on
 the site).
@@ -186,9 +190,10 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
                 band of interest. Default 1 Hz. This is the counterpart of gwmock-noise's
                 ``low_frequency_cutoff``, with a different edge: the spectrum is exactly zero below the value and
                 rises over the next hertz, instead of gwmock-noise's default 2 Hz edge and Tukey taper.
-            high_frequency_cutoff: Frequency in hertz at and above which the spectrum is zero; below it the
-                amplitude falls over 1 Hz (the PSD is reduced in ``[high_frequency_cutoff - 1, high_frequency_cutoff]``
-                Hz). Finite, more than 2 Hz above ``low_frequency_cutoff`` (above 0 Hz for ``"segmented"``) and at
+            high_frequency_cutoff: Frequency in hertz at and above which the channel matrix is zero on the
+                segment (or block) grid; below it the amplitude falls over 1 Hz (the PSD is reduced in
+                ``[high_frequency_cutoff - 1, high_frequency_cutoff]`` Hz). For ``"seamless"`` the output spectrum is
+                zero there at the grid frequencies only, see the module docstring. Finite, more than 2 Hz above ``low_frequency_cutoff`` (above 0 Hz for ``"segmented"``) and at
                 most the Nyquist frequency. Default ``None``: no cutoff, the model is evaluated up to the Nyquist
                 frequency.
 

@@ -73,10 +73,11 @@ orchestration:
             # none). It divides the Newtonian-noise level by kappa squared.
             # kappa: 1.0
             # Optional, for high sampling rates (for example 4096 or 8192 Hz). The Newtonian noise is set to zero
-            # from `nn_high_frequency_cutoff` (hertz) up, fading over the hertz below it; the instrument noise
-            # keeps the full band. Choose it where the Newtonian noise is far below the instrument noise. Without
-            # it the model is evaluated up to the Nyquist frequency: about 2 h at 4096 Hz, and the quadrature stops
-            # converging near 1.9 kHz for this site (the run then stops at once with an error naming the fix).
+            # from `nn_high_frequency_cutoff` (hertz) up on the block frequency grid (approximately zero between
+            # grid frequencies), fading over the hertz below it; the instrument noise keeps the full band. Choose
+            # it where the Newtonian noise is far below the instrument noise. Without it the model is evaluated up
+            # to the Nyquist frequency; the quadrature stops converging near 1.9 kHz for this site, so a run at
+            # 4096 Hz stops at once with an error naming the fix (before that check it ran for about 2 h first).
             # `n_grid_points` evaluates the model at that many log-spaced frequencies between the two cutoffs and
             # interpolates. Measured for this site on one core, 200 Hz cutoff: every bin (12 735) 90 s; 512
             # points 2 s, PSD error 2e-3; 1024 points 5 s, PSD error 1e-4, coherence error 7e-5; 2048 points 7 s,
