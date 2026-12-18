@@ -30,12 +30,20 @@ of one; estimators should use segment-aligned windows.
 Cross-spectrum convention: ``covariance().matrix[k, a, b]`` is estimated by
 ``(2 / (fs N)) E[X_a conj(X_b)]`` with ``X = numpy.fft.rfft(x)``; this is the
 package-wide convention stated in :mod:`gwmock_newtonian_noise.covariance`.
+
+The constructor logs the covariance step at INFO on the logger
+``gwmock_newtonian_noise.joint``: a start line with the number of frequencies,
+their range and the channel counts, a progress line about every 10 % once the
+step has run for two seconds, and the total time at the end. The per-mode
+responses are computed in up to ten pieces of the frequency grid for that; they
+are computed per frequency, so the pieces give the same values as one call.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from typing import Any
 
 import numpy as np
@@ -50,6 +58,7 @@ from numpy.typing import NDArray
 from gwmock_newtonian_noise._segments import SegmentedJointSimulator, segment_sample_count, sha256_array
 from gwmock_newtonian_noise.detector.response import DetectorResponseConfig
 from gwmock_newtonian_noise.provenance import JointRealizationProvenance, source_state
+from gwmock_newtonian_noise.utils.log import ProgressLog, chunk_bounds
 from gwmock_newtonian_noise.version import __version__
 from gwmock_newtonian_noise.witness.array import ArrayManifest, WitnessArray
 from gwmock_newtonian_noise.witness.response import (
@@ -58,6 +67,8 @@ from gwmock_newtonian_noise.witness.response import (
     joint_mode_responses,
     synthesize_joint,
 )
+
+logger = logging.getLogger(__name__)
 
 #: The backend identifier recorded in provenance/metadata, and the name this
 #: class is registered under in ``[project.entry-points."gwmock_noise.joint_backends"]``.
@@ -119,10 +130,20 @@ class NewtonianJointSimulator(SegmentedJointSimulator):
         )
 
         frequencies = np.fft.rfftfreq(segment_samples, d=1.0 / self._sampling_frequency)
-        self._responses = joint_mode_responses(frequencies, detector_config, array)
+        progress = ProgressLog(logger, BACKEND_NAME, frequencies.size, what="joint covariance")
+        progress.start(
+            f"joint covariance at {frequencies.size} frequencies ({frequencies[0]:.2f}-{frequencies[-1]:.2f} Hz, "
+            f"{len(detector_names)} strain and {len(witness_names)} witness channels)"
+        )
+        pieces = []
+        for start, stop in chunk_bounds(frequencies.size):
+            pieces.append(joint_mode_responses(frequencies[start:stop], detector_config, array))
+            progress.update(stop)
+        self._responses = np.concatenate(pieces)
         self._analytic = joint_covariance(
             frequencies, detector_config, array, manifest_frequency, responses=self._responses
         )
+        progress.finish()
         self._fingerprints = {
             "responses_sha256": sha256_array(self._responses),
             "covariance_sha256": sha256_array(self._analytic.matrix),

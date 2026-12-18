@@ -44,6 +44,8 @@ from gwmock_newtonian_noise.rng import create_generator, segment_seed_sequence
 MIN_BLOCK_DURATION = 64.0
 #: Width in hertz of the amplitude ramp above ``low_frequency_cutoff``.
 LOW_FREQUENCY_TAPER_WIDTH = 1.0
+#: Width in hertz of the amplitude fade below a ``high_frequency_cutoff``.
+HIGH_FREQUENCY_TAPER_WIDTH = 1.0
 
 
 def hermitian_square_root(matrix: NDArray[np.complex128]) -> NDArray[np.complex128]:
@@ -61,6 +63,15 @@ def hermitian_square_root(matrix: NDArray[np.complex128]) -> NDArray[np.complex1
 def low_frequency_ramp(frequencies: NDArray[np.float64], low_frequency_cutoff: float) -> NDArray[np.float64]:
     """Return the amplitude factor: 0 below ``low_frequency_cutoff``, ``sin^2`` up to ``low_frequency_cutoff + 1 Hz``, then 1."""
     position = np.clip((frequencies - low_frequency_cutoff) / LOW_FREQUENCY_TAPER_WIDTH, 0.0, 1.0)
+    return np.sin(0.5 * np.pi * position) ** 2
+
+
+def high_frequency_ramp(frequencies: NDArray[np.float64], high_frequency_cutoff: float) -> NDArray[np.float64]:
+    """Return the amplitude factor: 1 up to ``high_frequency_cutoff - 1 Hz``, ``sin^2`` down to 0 at the cutoff, then 0.
+
+    The mirror image of :func:`low_frequency_ramp`; the PSD is multiplied by the factor squared.
+    """
+    position = np.clip((high_frequency_cutoff - frequencies) / HIGH_FREQUENCY_TAPER_WIDTH, 0.0, 1.0)
     return np.sin(0.5 * np.pi * position) ** 2
 
 
@@ -202,10 +213,12 @@ class SeamlessSynthesizer:
 
 
 __all__ = [
+    "HIGH_FREQUENCY_TAPER_WIDTH",
     "LOW_FREQUENCY_TAPER_WIDTH",
     "MIN_BLOCK_DURATION",
     "SeamlessSynthesizer",
     "channel_matrix_filter",
     "hermitian_square_root",
+    "high_frequency_ramp",
     "low_frequency_ramp",
 ]

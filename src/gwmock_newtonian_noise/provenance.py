@@ -61,6 +61,10 @@ class RealizationProvenance(BaseModel):
 #: field is added, removed, or its meaning changes.
 JOINT_PROVENANCE_SCHEMA_VERSION = 1
 
+#: Schema version for :class:`TwelveRealizationProvenance`, kept apart from the joint one because its fields
+#: differ. Bump whenever a field is added, removed, or its meaning changes. 2: ``high_frequency_cutoff`` added.
+TWELVE_PROVENANCE_SCHEMA_VERSION = 2
+
 #: Timeout in seconds for each git query made by :func:`source_state`.
 _GIT_TIMEOUT_SECONDS = 10.0
 
@@ -186,9 +190,11 @@ class TwelveRealizationProvenance(SegmentedRealizationProvenance):
     Adds the configuration the covariance was computed from to the fields of
     :class:`SegmentedRealizationProvenance`: its hash, the engine, the preset (``None`` if the
     configuration was explicit; a preset marks the result provisional), the size of the coarse frequency
-    grid if the covariance was interpolated and the synthesis (``"seamless"`` records its low cutoff).
+    grid if the covariance was interpolated, the synthesis (``"seamless"`` records its low cutoff) and the high
+    cutoff, if any. Its ``schema_version`` is :data:`TWELVE_PROVENANCE_SCHEMA_VERSION`.
     """
 
+    schema_version: int = TWELVE_PROVENANCE_SCHEMA_VERSION
     config_hash: str
     engine: str
     preset: str | None
@@ -206,6 +212,13 @@ class TwelveRealizationProvenance(SegmentedRealizationProvenance):
     low_frequency_cutoff: float | None = Field(
         default=None, description="Frequency in hertz below which a seamless process has no power; None if segmented."
     )
+    high_frequency_cutoff: float | None = Field(
+        default=None,
+        description=(
+            "Frequency in hertz at and above which the channel matrix is zero on the synthesis grid (1 Hz fade "
+            "below; a seamless process is zero there at the grid frequencies only); None if unset."
+        ),
+    )
     frequency_resolution: float | None = Field(
         default=None, description="Frequency resolution in hertz of the synthesis grid (sampling frequency / block)."
     )
@@ -214,6 +227,7 @@ class TwelveRealizationProvenance(SegmentedRealizationProvenance):
 __all__ = [
     "JOINT_PROVENANCE_SCHEMA_VERSION",
     "PROVENANCE_SCHEMA_VERSION",
+    "TWELVE_PROVENANCE_SCHEMA_VERSION",
     "JointRealizationProvenance",
     "RealizationProvenance",
     "SegmentedRealizationProvenance",

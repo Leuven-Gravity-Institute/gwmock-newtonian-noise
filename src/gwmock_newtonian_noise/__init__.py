@@ -9,6 +9,7 @@ from gwmock_newtonian_noise.joint import NewtonianJointSimulator
 from gwmock_newtonian_noise.provenance import (
     JOINT_PROVENANCE_SCHEMA_VERSION,
     PROVENANCE_SCHEMA_VERSION,
+    TWELVE_PROVENANCE_SCHEMA_VERSION,
     JointRealizationProvenance,
     RealizationProvenance,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "JOINT_PROVENANCE_SCHEMA_VERSION",
     "PROVENANCE_SCHEMA_VERSION",
     "RNG_BIT_GENERATOR",
+    "TWELVE_PROVENANCE_SCHEMA_VERSION",
     "JointRealizationProvenance",
     "NewtonianJointSimulator",
     "NewtonianScaffoldConfig",

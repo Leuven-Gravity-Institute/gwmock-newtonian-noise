@@ -2,10 +2,40 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Iterator
+
 import numpy as np
 import pytest
 
 from gwmock_newtonian_noise.config import NewtonianScaffoldConfig
+
+#: Loggers a test may configure: the gwmock backend shares gwmock's handlers with the package logger, and gwmock's
+#: own ``setup_logging`` shares them with ``gwmock_data``.
+SHARED_LOGGERS = ("gwmock_newtonian_noise", "gwmock", "gwmock_data")
+
+
+@pytest.fixture(autouse=True)
+def _restore_shared_loggers() -> Iterator[None]:
+    """Restore level, handlers and propagation of the loggers in :data:`SHARED_LOGGERS` after every test."""
+    saved = {name: logging.getLogger(name) for name in SHARED_LOGGERS}
+    state = {name: (logger.level, logger.propagate, list(logger.handlers)) for name, logger in saved.items()}
+    yield
+    for name, logger in saved.items():
+        level, propagate, handlers = state[name]
+        logger.setLevel(level)
+        logger.propagate = propagate
+        logger.handlers = handlers
+
+
+@pytest.fixture
+def fresh_loggers() -> None:
+    """Start the test with the loggers in :data:`SHARED_LOGGERS` unconfigured (restored afterwards)."""
+    for name in SHARED_LOGGERS:
+        logger = logging.getLogger(name)
+        logger.handlers = []
+        logger.setLevel(logging.NOTSET)
+        logger.propagate = True
 
 
 @pytest.fixture
