@@ -49,10 +49,17 @@ the structure of the covariance (the free-surface oscillation has a period of or
 frequency): compare against the exact grid for a given configuration before relying on a coarse one. For the
 illustrative site of the documentation (300 m depth, ``c_s = 2500`` m/s), 1024 points from 1 to 200 Hz reproduce
 the exact PSD to about ``1e-4`` and the complex coherence to about ``7e-5`` above 2 Hz.
+
+The constructor logs the covariance step at INFO on the logger ``gwmock_newtonian_noise.twelve.backend``: a start
+line with the number of model evaluations, their range, the engine and (with ``n_grid_points``) the number of bins
+the grid is interpolated to, a progress line about every 10 % once the step has run for two seconds, and the total
+time at the end. The lower frequencies are evaluated in up to ten pieces for that; the model is evaluated per
+frequency, so the pieces give the same values as one call.
 """
 
 from __future__ import annotations
 
+import logging
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
@@ -74,7 +81,10 @@ from gwmock_newtonian_noise.rng import create_generator
 from gwmock_newtonian_noise.twelve.api import compute_twelve_tm_covariance
 from gwmock_newtonian_noise.twelve.config import TwelveTestMassConfig
 from gwmock_newtonian_noise.twelve.synthesis import MIN_BLOCK_DURATION, SeamlessSynthesizer, high_frequency_ramp
+from gwmock_newtonian_noise.utils.log import ProgressLog, chunk_bounds
 from gwmock_newtonian_noise.version import __version__
+
+logger = logging.getLogger(__name__)
 
 #: The backend identifier recorded in provenance and metadata, and the name this class is registered under in
 #: ``[project.entry-points."gwmock_noise.joint_backends"]``.
@@ -309,7 +319,18 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             )
         coarse = n_grid_points is not None and band.size > n_grid_points
         grid = np.geomspace(band[0], band[-1], n_grid_points) if coarse else band
-        values, result_metadata, caught = self._evaluate(grid, coarse=coarse)
+        progress = ProgressLog(logger, BACKEND_NAME, grid.size)
+        engine = self._config.numerics.engine
+        if coarse:
+            description = (
+                f"covariance at {grid.size} frequencies ({grid[0]:.2f}-{grid[-1]:.2f} Hz, engine {engine}, "
+                f"log-spaced grid interpolated to {band.size} bins)"
+            )
+        else:
+            description = f"covariance at {grid.size} frequencies ({grid[0]:.2f}-{grid[-1]:.2f} Hz, engine {engine})"
+        progress.start(description)
+        values, result_metadata, caught = self._evaluate(grid, coarse=coarse, progress=progress)
+        progress.finish()
         if coarse:
             values = _interpolate_channel_matrix(grid, values, band)
         matrix = np.zeros((self._frequencies.size, N_CHANNELS, N_CHANNELS), dtype=np.complex128)
@@ -319,13 +340,14 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         return matrix, metadata, caught
 
     def _evaluate(
-        self, grid: NDArray[np.float64], *, coarse: bool
+        self, grid: NDArray[np.float64], *, coarse: bool, progress: ProgressLog
     ) -> tuple[NDArray[np.complex128], dict[str, Any], list[warnings.WarningMessage]]:
         """Return the channel matrix on ``grid``, the run metadata and the warnings, highest frequency first.
 
         The highest frequency is the most expensive one and the first the engine fails at, so it is evaluated on
-        its own before the rest: a failure surfaces at once. Its result is kept and joined to the rest. The
-        model is evaluated per frequency, so the split does not change the values.
+        its own before the rest: a failure surfaces at once. Its result is kept and joined to the rest, which is
+        evaluated in up to ten pieces, with ``progress`` told after each. The model is evaluated per frequency,
+        so the split does not change the values. A warning raised by several pieces is returned once.
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -338,14 +360,23 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
                 UserWarning,
                 stacklevel=4,
             )
+        progress.update(1)
         if grid.size == 1:
             return top.channel_matrix, top.metadata, list(caught)
-        with warnings.catch_warnings(record=True) as caught_rest:
-            warnings.simplefilter("always")
-            rest = self._run_model(grid[:-1])
-        seen = {(w.category, str(w.message)) for w in caught}
-        caught.extend(w for w in caught_rest if (w.category, str(w.message)) not in seen)
-        return np.concatenate([rest.channel_matrix, top.channel_matrix]), top.metadata, list(caught)
+        collected = list(caught)
+        seen = {(w.category, str(w.message)) for w in collected}
+        pieces = []
+        for start, stop in chunk_bounds(grid.size - 1):
+            with warnings.catch_warnings(record=True) as caught_piece:
+                warnings.simplefilter("always")
+                pieces.append(self._run_model(grid[start:stop]).channel_matrix)
+            for warning in caught_piece:
+                key = (warning.category, str(warning.message))
+                if key not in seen:
+                    seen.add(key)
+                    collected.append(warning)
+            progress.update(stop + 1)
+        return np.concatenate([*pieces, top.channel_matrix]), top.metadata, collected
 
     def _run_model(self, grid: NDArray[np.float64]) -> Any:
         """Return the model result on ``grid``; an engine that cannot reach a frequency raises ``ValueError``."""

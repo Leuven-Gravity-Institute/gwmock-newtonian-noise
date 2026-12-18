@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import subprocess
 import sys
 import textwrap
@@ -668,3 +669,76 @@ class TestGwmockRun:
                 assert abs(cross[band].mean() - target) < 5.0 * sigma, (a, b, low, high)
                 strongest_signal = max(strongest_signal, abs(target) / (5.0 * sigma))
         assert strongest_signal > 1.0
+
+
+class _Recorder(logging.Handler):
+    """A handler that keeps the records it receives."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+@pytest.mark.usefixtures("fresh_loggers")
+class TestLogVisibility:
+    """The covariance-step lines reach gwmock's handlers; a user-configured package logger is left alone."""
+
+    @staticmethod
+    def _configure_like_gwmock(level: int = logging.INFO) -> _Recorder:
+        """Configure the ``gwmock`` logger as gwmock's ``setup_logging`` does: one handler, no propagation."""
+        source = logging.getLogger("gwmock")
+        recorder = _Recorder()
+        recorder.setLevel(level)
+        source.handlers = [recorder]
+        source.setLevel(level)
+        source.propagate = False
+        return recorder
+
+    def test_lines_reach_the_gwmock_handler(self) -> None:
+        """Start and end lines of the covariance step arrive at gwmock's handler at INFO."""
+        recorder = self._configure_like_gwmock()
+        _wrapper()
+        messages = [r.getMessage() for r in recorder.records if r.name == "gwmock_newtonian_noise.twelve.backend"]
+        assert messages[0].startswith("newtonian_body12: covariance at ")
+        assert messages[-1].startswith("newtonian_body12: covariance done in ")
+        package = logging.getLogger("gwmock_newtonian_noise")
+        assert package.handlers == [recorder]
+        assert package.level == logging.INFO
+        assert package.propagate is False
+
+    def test_gwmock_verbosity_applies(self) -> None:
+        """At gwmock's WARNING verbosity the INFO lines are dropped."""
+        recorder = self._configure_like_gwmock(logging.WARNING)
+        _wrapper()
+        assert not [r for r in recorder.records if r.name.startswith("gwmock_newtonian_noise")]
+
+    @pytest.mark.parametrize("configure", ["handler", "level"])
+    def test_user_configured_package_logger_is_unchanged(self, configure: str) -> None:
+        """A handler or level of the user's own on the package logger is kept, and gwmock's handler gets nothing."""
+        recorder = self._configure_like_gwmock()
+        package = logging.getLogger("gwmock_newtonian_noise")
+        own = _Recorder()
+        if configure == "handler":
+            package.addHandler(own)
+        else:
+            package.setLevel(logging.WARNING)
+        _wrapper()
+        assert package.handlers == ([own] if configure == "handler" else [])
+        assert package.level == (logging.NOTSET if configure == "handler" else logging.WARNING)
+        assert package.propagate is True
+        assert not [r for r in recorder.records if r.name.startswith("gwmock_newtonian_noise")]
+
+    def test_with_gwmock_setup_logging(self) -> None:
+        """With gwmock's own ``setup_logging`` the package logger gets gwmock's handlers and level."""
+        main = pytest.importorskip("gwmock.cli.main")
+        main.setup_logging(main.LoggingLevel.INFO)
+        recorder = _Recorder()
+        logging.getLogger("gwmock").addHandler(recorder)
+        _wrapper()
+        package = logging.getLogger("gwmock_newtonian_noise")
+        assert package.handlers == logging.getLogger("gwmock").handlers
+        assert package.level == logging.INFO
+        assert any(r.getMessage().startswith("newtonian_body12: covariance done in ") for r in recorder.records)

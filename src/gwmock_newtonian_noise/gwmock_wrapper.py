@@ -39,6 +39,12 @@ frequency up (with a 1 Hz fade below it), so the model is evaluated only below i
 it on that many log-spaced frequencies and interpolates. The instrument noise is not affected. The highest frequency
 is evaluated first, so a model that cannot reach the Nyquist frequency raises :class:`ValueError` before the lower
 frequencies are computed.
+
+The covariance step is logged (logger ``gwmock_newtonian_noise.twelve.backend``, INFO): its size, progress and
+time. gwmock configures only its own loggers, so the constructor gives the package logger ``gwmock_newtonian_noise``
+the level, handlers and propagation of the ``gwmock`` logger when the package logger has no handler and no level
+of its own and the ``gwmock`` logger has a handler; the lines then appear in gwmock's console at its verbosity. A
+package logger configured by the user is left alone.
 """
 
 from __future__ import annotations
@@ -67,6 +73,7 @@ from gwmock_newtonian_noise.combination import (
 from gwmock_newtonian_noise.rng import component_seed
 from gwmock_newtonian_noise.twelve.backend import BACKEND_NAME, TwelveTestMassJointSimulator
 from gwmock_newtonian_noise.twelve.config import TwelveTestMassConfig
+from gwmock_newtonian_noise.utils.log import share_logger_with
 from gwmock_newtonian_noise.version import __version__
 
 #: The name this class is registered under in ``[project.entry-points."gwmock.noise"]``.
@@ -84,6 +91,10 @@ MODES = ("lf", "lfhf")
 N_CORNERS = 3
 #: ``low_frequency_cutoff`` in hertz when none is given (the default of the Newtonian-noise backend).
 DEFAULT_LOW_FREQUENCY_CUTOFF = 1.0
+#: The logger of this package, parent of every module logger in it.
+PACKAGE_LOGGER = "gwmock_newtonian_noise"
+#: The logger gwmock's command line configures (console handler, verbosity, ``propagate = False``).
+GWMOCK_LOGGER = "gwmock"
 
 
 class _InstrumentNoise:
@@ -349,6 +360,7 @@ class NewtonianNoiseWithInstrument:
             raise ValueError("a_ac needs cavern_psd_files.")
         if not (isinstance(a_ac, int | float) and not isinstance(a_ac, bool) and math.isfinite(a_ac) and a_ac >= 0.0):
             raise ValueError(f"a_ac must be a finite number >= 0, got {a_ac!r}.")
+        share_logger_with(PACKAGE_LOGGER, GWMOCK_LOGGER)
         newtonian_config = _apply_kappa(_newtonian_config(nn_config), _corner_kappa(kappa))
         self._kappa = None if kappa is None else _corner_kappa(kappa)
         self._level_factor = tuple(field.level_factor for field in newtonian_config.fields)

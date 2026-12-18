@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import logging
+import re
 import warnings
 
 import numpy as np
@@ -13,6 +15,7 @@ from gwmock_newtonian_noise.twelve import TwelveTestMassConfig, compute_twelve_t
 from gwmock_newtonian_noise.twelve import backend as backend_module
 from gwmock_newtonian_noise.twelve.backend import BACKEND_NAME, TwelveTestMassJointSimulator
 from gwmock_newtonian_noise.twelve.synthesis import SeamlessSynthesizer, high_frequency_ramp, low_frequency_ramp
+from gwmock_newtonian_noise.utils import log as log_module
 
 pytestmark = pytest.mark.unit
 
@@ -335,3 +338,107 @@ class TestCostWarning:
             warnings.simplefilter("error")
             _segmented(high_frequency_cutoff=6.0, n_grid_points=8)
             _segmented(high_frequency_cutoff=2.75)  # ten bins, 0.25 to 2.5 Hz: at the threshold
+
+
+BACKEND_LOGGER = "gwmock_newtonian_noise.twelve.backend"
+
+
+@pytest.fixture
+def slow_clock(monkeypatch) -> None:
+    """Make every reading of the progress clock one second later than the previous one."""
+    ticks = iter(range(1_000_000))
+    monkeypatch.setattr(log_module, "_clock", lambda: float(next(ticks)))
+
+
+def _messages(caplog) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == BACKEND_LOGGER]
+
+
+class TestCovarianceLog:
+    """The covariance step logs its size, progress and time, and the pieces change nothing."""
+
+    def test_short_step_logs_start_and_end(self, caplog) -> None:
+        """A step of a few hundredths of a second: the start line with count, range and engine, then the end."""
+        caplog.set_level(logging.INFO, logger=BACKEND_LOGGER)
+        _segmented()
+        messages = _messages(caplog)
+        assert len(messages) == 2
+        assert messages[0] == "newtonian_body12: covariance at 32 frequencies (0.25-8.00 Hz, engine quadrature)"
+        assert re.fullmatch(r"newtonian_body12: covariance done in \d+\.\d s", messages[1])
+
+    def test_coarse_grid_start_line(self, caplog) -> None:
+        """With ``n_grid_points`` the start line names the grid size and the number of bins it is interpolated to."""
+        caplog.set_level(logging.INFO, logger=BACKEND_LOGGER)
+        _seamless(high_frequency_cutoff=6.0, n_grid_points=16)
+        assert _messages(caplog)[0] == (
+            "newtonian_body12: covariance at 16 frequencies (1.02-5.98 Hz, engine quadrature, log-spaced grid "
+            "interpolated to 319 bins)"
+        )
+
+    @pytest.mark.usefixtures("slow_clock")
+    def test_long_step_logs_progress_at_most_every_ten_percent(self, caplog, engine_calls) -> None:
+        """A long step: ten pieces after the top frequency, at most nine progress lines with percent and time."""
+        caplog.set_level(logging.INFO, logger=BACKEND_LOGGER)
+        _segmented(segment_duration=64.0)
+        messages = _messages(caplog)
+        assert messages[0].startswith("newtonian_body12: covariance at 512 frequencies (0.02-8.00 Hz")
+        progress = messages[1:-1]
+        assert 1 <= len(progress) <= 9
+        assert all(
+            re.fullmatch(r"newtonian_body12: covariance \d+ % \(\d+/512 frequencies, \d+\.\d s\)", m) for m in progress
+        )
+        percents = [int(m.split(" %")[0].rsplit(" ", 1)[1]) for m in progress]
+        assert percents == sorted(set(percents))
+        assert re.fullmatch(r"newtonian_body12: covariance done in \d+\.\d s", messages[-1])
+        assert len(engine_calls) == 1 + 10
+        np.testing.assert_array_equal(engine_calls[0], [8.0])
+
+    def test_pieces_are_bit_identical_to_one_call(self, monkeypatch) -> None:
+        """Covariance fingerprint and a seeded block are the same as with the lower band in one call."""
+
+        def build():
+            return TwelveTestMassJointSimulator(
+                _config(), sampling_frequency=FS, synthesis="seamless", block_duration=64.0, seed=3
+            )
+
+        pieces = build()
+        monkeypatch.setattr(backend_module, "chunk_bounds", lambda total: [(0, total)])
+        whole = build()
+        assert pieces.covariance().matrix.tobytes() == whole.covariance().matrix.tobytes()
+        assert pieces._fingerprint == whole._fingerprint
+        first = pieces.generate_joint(128.0, FS, list(pieces.detectors), [], seed=7)
+        second = whole.generate_joint(128.0, FS, list(whole.detectors), [], seed=7)
+        for name in pieces.detectors:
+            assert first.strain[name].tobytes() == second.strain[name].tobytes()
+
+    def test_matrix_equals_a_direct_model_call(self) -> None:
+        """The joined pieces equal one direct evaluation of the model on the band."""
+        simulator = _segmented(segment_duration=64.0)
+        frequencies = simulator.covariance().frequencies
+        direct = compute_twelve_tm_covariance(_config(), frequencies[1:]).channel_matrix
+        assert simulator.covariance().matrix[1:].tobytes() == direct.tobytes()
+
+    def test_preset_warning_is_issued_once(self, engine_calls) -> None:
+        """Every piece warns about the preset; the constructor re-issues it once."""
+        config = TwelveTestMassConfig.model_validate({"preset": "simplified_400m", "field": {"spectrum": 1e-12}})
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            TwelveTestMassJointSimulator(config, sampling_frequency=FS, segment_duration=64.0)
+        assert len(engine_calls) > 2
+        provisional = [w for w in caught if "provisional" in str(w.message)]
+        assert len(provisional) == 1
+        assert provisional[0].filename == __file__
+
+    def test_warning_of_the_lower_pieces_only_is_kept_once(self, monkeypatch) -> None:
+        """A warning raised by several lower pieces but not by the top frequency is re-issued once."""
+
+        def warn_below(config, frequencies):
+            if frequencies.size > 1:
+                warnings.warn("lower band warning.", UserWarning, stacklevel=2)
+            return compute_twelve_tm_covariance(config, frequencies)
+
+        monkeypatch.setattr(backend_module, "compute_twelve_tm_covariance", warn_below)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            _segmented(segment_duration=64.0)
+        assert [str(w.message) for w in caught] == ["lower band warning."]

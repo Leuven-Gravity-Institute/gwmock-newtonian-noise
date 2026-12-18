@@ -71,6 +71,40 @@ under two minutes on one core. Without a cutoff, a frequency the model cannot be
 evaluated at is computed first, so the run stops at once with a `ValueError`
 naming the frequency and the option to set.
 
+## Progress of the covariance step
+
+gwmock builds the backend before its first batch, so its progress bar
+("Executing simulation plan") stays at 0 % while the Newtonian-noise covariance
+is computed. The backend logs that step at INFO on the logger
+`gwmock_newtonian_noise.twelve.backend` (here the example configuration at 256
+Hz, one core):
+
+```text
+newtonian_body12: covariance at 8128 frequencies (1.02-128.00 Hz, engine quadrature)
+newtonian_body12: covariance 20 % (1626/8128 frequencies, 3.3 s)
+...
+newtonian_body12: covariance 90 % (7315/8128 frequencies, 30.0 s)
+newtonian_body12: covariance done in 36.0 s
+```
+
+The start line gives the number of model evaluations, their range and the
+engine, and with `n_grid_points` the number of block bins the grid is
+interpolated to. A progress line (percent done, elapsed time) follows about
+every 10 % once the step has run for two seconds, so a short step logs only the
+start and end lines. The percentage counts frequencies, not time: the higher
+frequencies come last and cost more each, so the rest of the step takes longer
+than the percentage suggests. The `newtonian_rayleigh` joint backend logs the
+same lines for its joint covariance (logger `gwmock_newtonian_noise.joint`).
+
+gwmock configures only its own loggers. When the backend is built and the
+package logger `gwmock_newtonian_noise` has neither a handler nor a level of its
+own, it takes the level, handlers and propagation of the `gwmock` logger, so the
+lines appear in gwmock's console at its verbosity:
+`gwmock -v WARNING simulate ...` hides them. In Python, a level or handler set
+on `gwmock_newtonian_noise` before the backend is built is left alone, for
+example `logging.getLogger("gwmock_newtonian_noise").setLevel(logging.WARNING)`
+to silence the lines.
+
 <!-- prettier-ignore-start -->
 
 ::: gwmock_newtonian_noise.gwmock_wrapper

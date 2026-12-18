@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
+import re
 import subprocess
 from pathlib import Path
 
@@ -580,3 +582,55 @@ class TestConstruction:
         responses = joint_mode_responses(np.fft.rfftfreq(16, d=1.0 / 16.0), joint_detector_config, joint_array)
         with pytest.raises(ValueError, match="responses must have shape"):
             joint_covariance(np.fft.rfftfreq(32, d=1.0 / 16.0), joint_detector_config, joint_array, responses=responses)
+
+
+class TestCovarianceLog:
+    """The joint covariance step logs its size, progress and time; the pieces change nothing."""
+
+    LOGGER = "gwmock_newtonian_noise.joint"
+
+    def _build(self, detector_config, array, duration: float = 64.0) -> NewtonianJointSimulator:
+        return NewtonianJointSimulator(
+            detector_config, array, sampling_frequency=8.0, segment_duration=duration, seed=4
+        )
+
+    def test_start_progress_and_end(self, caplog, monkeypatch, joint_detector_config, joint_array) -> None:
+        """Start line with count, range and channels; progress at most every 10 %; end line with the time."""
+        from gwmock_newtonian_noise.utils import log as log_module
+
+        ticks = iter(range(1_000_000))
+        monkeypatch.setattr(log_module, "_clock", lambda: float(next(ticks)))
+        caplog.set_level(logging.INFO, logger=self.LOGGER)
+        self._build(joint_detector_config, joint_array)
+        messages = [record.getMessage() for record in caplog.records if record.name == self.LOGGER]
+        n_witness = len(joint_array.channel_names)
+        assert messages[0] == (
+            f"newtonian_rayleigh: joint covariance at 257 frequencies (0.00-4.00 Hz, 3 strain and {n_witness} "
+            "witness channels)"
+        )
+        progress = messages[1:-1]
+        assert 1 <= len(progress) <= 9
+        assert all(
+            re.fullmatch(r"newtonian_rayleigh: joint covariance \d+ % \(\d+/257 frequencies, \d+\.\d s\)", m)
+            for m in progress
+        )
+        assert re.fullmatch(r"newtonian_rayleigh: joint covariance done in \d+\.\d s", messages[-1])
+
+    def test_short_step_logs_start_and_end(self, caplog, joint_detector_config, joint_array) -> None:
+        """A short step logs two lines."""
+        caplog.set_level(logging.INFO, logger=self.LOGGER)
+        self._build(joint_detector_config, joint_array, duration=2.0)
+        assert len([record for record in caplog.records if record.name == self.LOGGER]) == 2
+
+    def test_pieces_are_bit_identical_to_one_call(self, joint_detector_config, joint_array) -> None:
+        """Responses, covariance and a seeded segment equal those of one unsplit evaluation."""
+        simulator = self._build(joint_detector_config, joint_array)
+        frequencies = simulator.covariance().frequencies
+        responses = joint_mode_responses(frequencies, joint_detector_config, joint_array)
+        assert simulator._responses.tobytes() == responses.tobytes()
+        analytic = joint_covariance(frequencies, joint_detector_config, joint_array, responses=responses)
+        assert simulator.covariance().matrix.tobytes() == analytic.matrix.tobytes()
+        series = synthesize_joint(responses, joint_detector_config, joint_array, 64.0, 8.0, segment_seed_sequence(4, 0))
+        drawn = simulator._synthesize_segment(segment_seed_sequence(4, 0))
+        expected = np.stack([series[name] for name in simulator._channel_order])
+        assert drawn.tobytes() == expected.tobytes()
