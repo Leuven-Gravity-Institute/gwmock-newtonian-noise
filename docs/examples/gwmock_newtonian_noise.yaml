@@ -9,8 +9,9 @@
 globals:
     simulator-arguments:
         # Sampling frequency in hertz and length in seconds of one output file. The Newtonian-noise model is
-        # evaluated at every frequency bin of a 64 s block (about 1-3 ms per bin), so the cost of building the
-        # backend grows with the sampling frequency: 256 Hz is about 8000 bins.
+        # evaluated at every frequency bin of a 64 s block up to the Nyquist frequency (2 ms per bin at a few
+        # hertz, 50 ms at 1 kHz), so the cost of building the backend grows with the sampling frequency: 256 Hz
+        # is about 8000 bins. Above about 1 kHz use `nn_high_frequency_cutoff` and `n_grid_points` (below).
         sampling-frequency: 256
         duration: 64
         total-duration: 640
@@ -71,6 +72,17 @@ orchestration:
             # Optional amplitude mitigation factor of the seismic field, one number or one per corner (default:
             # none). It divides the Newtonian-noise level by kappa squared.
             # kappa: 1.0
+            # Optional, for high sampling rates (for example 4096 or 8192 Hz). The Newtonian noise is set to zero
+            # from `nn_high_frequency_cutoff` (hertz) up, fading over the hertz below it; the instrument noise
+            # keeps the full band. Choose it where the Newtonian noise is far below the instrument noise. Without
+            # it the model is evaluated up to the Nyquist frequency: about 2 h at 4096 Hz, and the quadrature stops
+            # converging near 1.9 kHz for this site (the run then stops at once with an error naming the fix).
+            # `n_grid_points` evaluates the model at that many log-spaced frequencies between the two cutoffs and
+            # interpolates. Measured for this site on one core, 200 Hz cutoff: every bin (12 735) 90 s; 512
+            # points 2 s, PSD error 2e-3; 1024 points 5 s, PSD error 1e-4, coherence error 7e-5; 2048 points 7 s,
+            # 2e-6. Recommended high-rate setting (check it against the exact grid for your own site):
+            # nn_high_frequency_cutoff: 200.0
+            # n_grid_points: 1024
         output:
             output_directory: noise
             file_name:

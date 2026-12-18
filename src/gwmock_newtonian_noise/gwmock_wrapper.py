@@ -31,6 +31,14 @@ interpolation of the same files, so give the curves on a grid fine enough that t
 Both components zero their spectrum below ``low_frequency_cutoff`` and raise it over the following hertz, and the
 instrument noise also falls to zero over the last hertz below the Nyquist frequency: compare spectra with the
 targets in the band from ``low_frequency_cutoff + 1`` Hz up to 1 Hz below the Nyquist frequency.
+
+At high sampling rates the cost of building the backend is the Newtonian-noise model, evaluated at every frequency
+bin of one block up to the Nyquist frequency (2 ms per bin at a few hertz, about 50 ms at 1 kHz; the quadrature
+engine stops converging at some kilohertz). ``nn_high_frequency_cutoff`` sets the Newtonian noise to zero from that
+frequency up (with a 1 Hz fade below it), so the model is evaluated only below it, and ``n_grid_points`` evaluates
+it on that many log-spaced frequencies and interpolates. The instrument noise is not affected. The highest frequency
+is evaluated first, so a model that cannot reach the Nyquist frequency raises :class:`ValueError` before the lower
+frequencies are computed.
 """
 
 from __future__ import annotations
@@ -277,6 +285,8 @@ class NewtonianNoiseWithInstrument:
         cavern_psd_files: Mapping[str, str | Path] | None = None,
         a_ac: float = 0.0,
         kappa: float | Sequence[float] | None = None,
+        nn_high_frequency_cutoff: float | None = None,
+        n_grid_points: int | None = None,
     ) -> None:
         """Build the components and the composite.
 
@@ -310,13 +320,23 @@ class NewtonianNoiseWithInstrument:
                 ``None``: no mitigation (a factor of one, never an assumed one of three). It is applied once,
                 as the corner's ``level_factor``, so it cannot be combined with a ``level_factor`` other than
                 one in the configuration, nor with a normalisation of the configuration.
+            nn_high_frequency_cutoff: Frequency in hertz at and above which the Newtonian noise is zero; its
+                amplitude falls over the last hertz below it. More than 2 Hz above ``low_frequency_cutoff`` and at
+                most the Nyquist frequency. Default ``None``: Newtonian noise up to the Nyquist frequency. Take it
+                where the Newtonian noise is far below the instrument noise (for example 200 Hz); it is the
+                setting that makes high sampling rates affordable.
+            n_grid_points: Evaluate the Newtonian-noise model on this many log-spaced frequencies between the
+                two cutoffs and interpolate onto the block grid (at least four); default ``None``: every bin
+                (exact). 1024 points with a 200 Hz cutoff cost a few seconds; check a coarse grid against the
+                exact one for your configuration.
 
         Raises:
             TypeError: If ``nn_config`` has an unsupported type.
             ValueError: If there are not three distinct detector names, if the PSD files are not given for
                 exactly these detectors, on an invalid ``mode``, ``a_ac`` or ``kappa``, if an option belongs to
-                the other mode, if a curve does not cover ``low_frequency_cutoff`` to the Nyquist frequency, or
-                on an invalid argument of a component.
+                the other mode, if a curve does not cover ``low_frequency_cutoff`` to the Nyquist frequency, on
+                an invalid argument of a component, or if the Newtonian-noise model cannot be evaluated at a
+                frequency below the Nyquist frequency (or ``nn_high_frequency_cutoff``).
         """
         detector_names = list(detectors)
         if mode not in MODES:
@@ -340,6 +360,8 @@ class NewtonianNoiseWithInstrument:
             synthesis="seamless",
             block_duration=block_duration,
             low_frequency_cutoff=low_frequency_cutoff,
+            high_frequency_cutoff=nn_high_frequency_cutoff,
+            n_grid_points=n_grid_points,
         )
         if set(instrument_psd_files) != set(detector_names):
             raise ValueError(
@@ -470,7 +492,8 @@ class NewtonianNoiseWithInstrument:
 
         The matrix is that of :func:`gwmock_newtonian_noise.combination.combined_covariance` for the inputs of
         this run, on the frequency grid of the Newtonian-noise block, with the Newtonian-noise matrix the
-        process actually has (after ``kappa`` and the low-frequency ramp). The output samples match it from
+        process actually has (after ``kappa``, the low-frequency ramp and the fade below
+        ``nn_high_frequency_cutoff``). The output samples match it from
         ``low_frequency_cutoff + 1`` Hz to 1 Hz below the Nyquist frequency.
 
         Raises:
@@ -626,6 +649,8 @@ class NewtonianNoiseWithInstrument:
                 "synthesis": newtonian["synthesis"],
                 "block_duration": self._block_duration,
                 "low_frequency_cutoff": newtonian["low_frequency_cutoff"],
+                "nn_high_frequency_cutoff": newtonian["high_frequency_cutoff"],
+                "n_grid_points": newtonian["n_grid_points"],
                 "frequency_resolution": newtonian["frequency_resolution"],
                 "mode": self._mode,
                 "kappa": None if self._kappa is None else list(self._kappa),

@@ -25,14 +25,30 @@ package-wide cross-spectrum convention of :mod:`gwmock_newtonian_noise.covarianc
 the model is defined for positive frequencies, so the DC row of the covariance is zero. ``C`` is factored with an
 eigendecomposition whose negative eigenvalues (round-off, or interpolation) are set to zero.
 
-By default the covariance is evaluated at every positive frequency of the segment grid, so it is exact. That costs
-about 1-3 ms per bin, and a segment of many samples has many bins (4096 s at 1024 Hz has 2.1 million, which is
-unusable): ``n_grid_points`` evaluates the model on that many log-spaced frequencies and
+``high_frequency_cutoff`` (either synthesis) band-limits the process from above: the amplitude falls as ``sin^2``
+over the last hertz below the cutoff (the mirror image of the low-frequency ramp, see
+:func:`~gwmock_newtonian_noise.twelve.synthesis.high_frequency_ramp`), so the PSD is multiplied by that factor
+squared there and is exactly zero at and above the cutoff. The fade is applied to the matrix before it is factored
+(or the filter designed), so :meth:`~TwelveTestMassJointSimulator.covariance` and the realizations agree. Use it
+at high sampling rates: the Newtonian noise falls steeply with frequency, the model costs more per frequency the
+higher the frequency, and the quadrature engine stops converging at some kilohertz (the exact frequency depends on
+the site).
+
+The model is evaluated only where the output spectrum is non-zero: above ``low_frequency_cutoff`` (seamless) and
+below ``high_frequency_cutoff``. The highest of those frequencies is evaluated first: it is the most expensive one
+and the first the engine fails at, so such a failure raises :class:`ValueError` at once, before the cost of the
+lower frequencies (a failure there raises the same error after them). By default every frequency of
+that band on the segment grid is evaluated, so the covariance is exact. That costs about 2 ms per frequency at a
+few hertz up to about 50 ms at 1 kHz, and a long segment at a high rate has many bins (4096 s at 1024 Hz has 2.1
+million, which is unusable); an exact evaluation of more than :data:`ENGINE_EVALUATION_WARNING_THRESHOLD`
+frequencies warns. ``n_grid_points`` evaluates the model on that many log-spaced frequencies spanning the band and
 interpolates (the diagonal in log-log, the complex coherence ``C_kl / sqrt(C_kk C_ll)`` in ``log f``, both by
 cubic splines) onto the segment grid; :meth:`~TwelveTestMassJointSimulator.covariance` then reports the
 interpolated matrix, which is also the one the realizations follow. The accuracy depends on the grid resolving
 the structure of the covariance (the free-surface oscillation has a period of order ``c_s / (2 depth)`` in
-frequency): compare against the exact grid for a given configuration before relying on a coarse one.
+frequency): compare against the exact grid for a given configuration before relying on a coarse one. For the
+illustrative site of the documentation (300 m depth, ``c_s = 2500`` m/s), 1024 points from 1 to 200 Hz reproduce
+the exact PSD to about ``1e-4`` and the complex coherence to about ``7e-5`` above 2 Hz.
 """
 
 from __future__ import annotations
@@ -57,7 +73,7 @@ from gwmock_newtonian_noise.provenance import TwelveRealizationProvenance, sourc
 from gwmock_newtonian_noise.rng import create_generator
 from gwmock_newtonian_noise.twelve.api import compute_twelve_tm_covariance
 from gwmock_newtonian_noise.twelve.config import TwelveTestMassConfig
-from gwmock_newtonian_noise.twelve.synthesis import MIN_BLOCK_DURATION, SeamlessSynthesizer
+from gwmock_newtonian_noise.twelve.synthesis import MIN_BLOCK_DURATION, SeamlessSynthesizer, high_frequency_ramp
 from gwmock_newtonian_noise.version import __version__
 
 #: The backend identifier recorded in provenance and metadata, and the name this class is registered under in
@@ -77,6 +93,12 @@ SYNTHESES = ("segmented", "seamless")
 DEFAULT_BLOCK_DURATION = MIN_BLOCK_DURATION
 #: ``low_frequency_cutoff`` in hertz of the seamless process when none is given.
 DEFAULT_LOW_FREQUENCY_CUTOFF = 1.0
+#: Smallest distance in hertz between ``high_frequency_cutoff`` and the low edge of the band (``low_frequency_cutoff``
+#: for the seamless process, zero for the segmented one): room for both 1 Hz ramps and a flat part between them.
+MIN_BAND_WIDTH = 2.0
+#: Number of model evaluations on an exact grid (no ``n_grid_points``) above which construction warns: at 2-50 ms
+#: per frequency that is at least about 20 s of work.
+ENGINE_EVALUATION_WARNING_THRESHOLD = 10_000
 
 
 def _interpolate_channel_matrix(
@@ -126,6 +148,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         synthesis: Literal["segmented", "seamless"] = "segmented",
         block_duration: float | None = None,
         low_frequency_cutoff: float | None = None,
+        high_frequency_cutoff: float | None = None,
     ) -> None:
         """Compute the channel covariance of one segment.
 
@@ -138,10 +161,10 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             detectors: The three channel names in interferometer order; default: the names of the layout.
             seed: Integer seed of the declared process, or ``None`` for fresh OS entropy (recorded in
                 provenance, so still replayable).
-            n_grid_points: Evaluate the model on this many log-spaced frequencies and interpolate onto the
-                segment grid (at least four); ``None`` (default) evaluates every positive bin of the segment
-                grid, at about 1-3 ms per bin. Ignored (exact) if the grid has no more positive bins than this;
-                provenance records ``None`` then.
+            n_grid_points: Evaluate the model on this many log-spaced frequencies spanning the band where the
+                spectrum is non-zero and interpolate onto the segment grid (at least four); ``None`` (default)
+                evaluates every bin of that band, at about 2-50 ms per bin. Ignored (exact) if the band has no
+                more bins than this; provenance records ``None`` then.
             synthesis: ``"segmented"`` (default): independent segments, with a join at each boundary.
                 ``"seamless"``: one stationary process, see :mod:`gwmock_newtonian_noise.twelve.synthesis`;
                 there is no boundary to avoid in an estimator.
@@ -153,11 +176,19 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
                 band of interest. Default 1 Hz. This is the counterpart of gwmock-noise's
                 ``low_frequency_cutoff``, with a different edge: the spectrum is exactly zero below the value and
                 rises over the next hertz, instead of gwmock-noise's default 2 Hz edge and Tukey taper.
+            high_frequency_cutoff: Frequency in hertz at and above which the spectrum is zero; below it the
+                amplitude falls over 1 Hz (the PSD is reduced in ``[high_frequency_cutoff - 1, high_frequency_cutoff]``
+                Hz). Finite, more than 2 Hz above ``low_frequency_cutoff`` (above 0 Hz for ``"segmented"``) and at
+                most the Nyquist frequency. Default ``None``: no cutoff, the model is evaluated up to the Nyquist
+                frequency.
 
         Raises:
-            TypeError: If ``config`` is neither a configuration nor a path.
+            TypeError: If ``config`` is neither a configuration nor a path, or ``high_frequency_cutoff`` is not a
+                number.
             ValueError: On invalid sampling frequency, segment or block length, detector names,
-                ``n_grid_points``, ``synthesis`` or a parameter that does not belong to the chosen synthesis.
+                ``n_grid_points``, ``synthesis``, ``high_frequency_cutoff`` or a parameter that does not belong to
+                the chosen synthesis; or if the model cannot be evaluated at a frequency of the band (the message
+                names the frequency and how to avoid it).
         """
         if isinstance(config, str | Path):
             config = TwelveTestMassConfig.from_yaml_file(config)
@@ -177,6 +208,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             raise ValueError(f"detectors must be {N_CHANNELS} distinct names, got {names!r}.")
         if n_grid_points is not None and n_grid_points < MIN_GRID_POINTS:
             raise ValueError(f"n_grid_points must be at least {MIN_GRID_POINTS}, got {n_grid_points}.")
+        high_cutoff = self._resolve_high_cutoff(high_frequency_cutoff, cutoff, sampling_frequency)
 
         self._config = config
         self._init_process(
@@ -188,11 +220,14 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             seed=seed,
         )
         self._frequencies = np.fft.rfftfreq(segment_samples, d=1.0 / self._sampling_frequency)
-        self._matrix, self._run_metadata, caught = self._channel_matrix(n_grid_points)
+        self._matrix, self._run_metadata, caught = self._channel_matrix(n_grid_points, cutoff, high_cutoff)
         for warning in caught:  # Re-issued here so that the warning points at the caller of the constructor.
             warnings.warn(warning.message, stacklevel=2)
+        if high_cutoff is not None:
+            self._matrix *= (high_frequency_ramp(self._frequencies, high_cutoff) ** 2)[:, None, None]
         self._synthesis = synthesis
         self._low_frequency_cutoff = cutoff
+        self._high_frequency_cutoff = high_cutoff
         self._synthesizer: SeamlessSynthesizer | None = None
         if synthesis == "seamless":
             self._synthesizer = SeamlessSynthesizer(
@@ -231,24 +266,100 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             raise ValueError(f"low_frequency_cutoff must be non-negative, got {low_frequency_cutoff}.")
         return (DEFAULT_BLOCK_DURATION if block_duration is None else block_duration), cutoff
 
+    @staticmethod
+    def _resolve_high_cutoff(
+        high_frequency_cutoff: float | None, low_frequency_cutoff: float | None, sampling_frequency: float
+    ) -> float | None:
+        """Return the high cutoff as a float after checking it leaves a band below the Nyquist frequency."""
+        if high_frequency_cutoff is None:
+            return None
+        if isinstance(high_frequency_cutoff, bool) or not isinstance(high_frequency_cutoff, int | float):
+            raise TypeError(f"high_frequency_cutoff must be a number, got {high_frequency_cutoff!r}.")
+        value = float(high_frequency_cutoff)
+        low = 0.0 if low_frequency_cutoff is None else low_frequency_cutoff
+        nyquist = sampling_frequency / 2.0
+        if not (np.isfinite(value) and low + MIN_BAND_WIDTH < value <= nyquist):
+            raise ValueError(
+                f"high_frequency_cutoff must be finite, more than {MIN_BAND_WIDTH:g} Hz above the low edge of the "
+                f"band ({low:g} Hz) and at most the Nyquist frequency ({nyquist:g} Hz), got {high_frequency_cutoff}."
+            )
+        return value
+
     def _channel_matrix(
-        self, n_grid_points: int | None
+        self, n_grid_points: int | None, low_cutoff: float | None, high_cutoff: float | None
     ) -> tuple[NDArray[np.complex128], dict[str, Any], list[warnings.WarningMessage]]:
-        """Return the ``(F, 3, 3)`` matrix (zero at DC), the metadata of the run and the warnings raised."""
-        positive = self._frequencies[1:]
-        coarse = n_grid_points is not None and positive.size > n_grid_points
-        grid = np.geomspace(positive[0], positive[-1], n_grid_points) if coarse else positive
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            result = compute_twelve_tm_covariance(self._config, grid)
-        values = result.channel_matrix
+        """Return the ``(F, 3, 3)`` matrix, the metadata of the run and the warnings raised.
+
+        The matrix is evaluated where the output spectrum is non-zero (above ``low_cutoff``, below
+        ``high_cutoff``) and is zero elsewhere, the DC row included; the fade below ``high_cutoff`` is applied by
+        the caller.
+        """
+        inside = self._frequencies > (0.0 if low_cutoff is None else low_cutoff)
+        if high_cutoff is not None:
+            inside &= self._frequencies < high_cutoff
+        band = self._frequencies[inside]
+        if band.size == 0:
+            resolution = self._sampling_frequency / self._segment_samples
+            low = 0.0 if low_cutoff is None else low_cutoff
+            high = self._sampling_frequency / 2.0 if high_cutoff is None else high_cutoff
+            raise ValueError(
+                f"no frequency bin of the segment grid (resolution {resolution:g} Hz) lies strictly between the "
+                f"low edge of the band ({low:g} Hz) and its high edge ({high:g} Hz, high_frequency_cutoff or the "
+                "Nyquist frequency); raise high_frequency_cutoff or use a longer segment."
+            )
+        coarse = n_grid_points is not None and band.size > n_grid_points
+        grid = np.geomspace(band[0], band[-1], n_grid_points) if coarse else band
+        values, result_metadata, caught = self._evaluate(grid, coarse=coarse)
         if coarse:
-            values = _interpolate_channel_matrix(grid, values, positive)
+            values = _interpolate_channel_matrix(grid, values, band)
         matrix = np.zeros((self._frequencies.size, N_CHANNELS, N_CHANNELS), dtype=np.complex128)
-        matrix[1:] = values
-        metadata = {key: result.metadata[key] for key in ("config_hash", "engine", "preset", "provisional")}
+        matrix[inside] = values
+        metadata = {key: result_metadata[key] for key in ("config_hash", "engine", "preset", "provisional")}
         metadata["n_grid_points"] = n_grid_points if coarse else None
         return matrix, metadata, caught
+
+    def _evaluate(
+        self, grid: NDArray[np.float64], *, coarse: bool
+    ) -> tuple[NDArray[np.complex128], dict[str, Any], list[warnings.WarningMessage]]:
+        """Return the channel matrix on ``grid``, the run metadata and the warnings, highest frequency first.
+
+        The highest frequency is the most expensive one and the first the engine fails at, so it is evaluated on
+        its own before the rest: a failure surfaces at once. Its result is kept and joined to the rest. The
+        model is evaluated per frequency, so the split does not change the values.
+        """
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            top = self._run_model(grid[-1:])
+        if not coarse and grid.size > ENGINE_EVALUATION_WARNING_THRESHOLD:
+            warnings.warn(
+                f"the Newtonian-noise model will be evaluated at {grid.size} frequencies (every bin from "
+                f"{grid[0]:g} to {grid[-1]:g} Hz, about 2-50 ms each); pass n_grid_points (e.g. 1024) and/or a "
+                "high_frequency_cutoff to reduce the cost.",
+                UserWarning,
+                stacklevel=4,
+            )
+        if grid.size == 1:
+            return top.channel_matrix, top.metadata, list(caught)
+        with warnings.catch_warnings(record=True) as caught_rest:
+            warnings.simplefilter("always")
+            rest = self._run_model(grid[:-1])
+        seen = {(w.category, str(w.message)) for w in caught}
+        caught.extend(w for w in caught_rest if (w.category, str(w.message)) not in seen)
+        return np.concatenate([rest.channel_matrix, top.channel_matrix]), top.metadata, list(caught)
+
+    def _run_model(self, grid: NDArray[np.float64]) -> Any:
+        """Return the model result on ``grid``; an engine that cannot reach a frequency raises ``ValueError``."""
+        try:
+            return compute_twelve_tm_covariance(self._config, grid)
+        except RuntimeError as error:
+            nyquist = self._sampling_frequency / 2.0
+            where = f"{grid[0]:g} Hz" if grid.size == 1 else f"a frequency between {grid[0]:g} and {grid[-1]:g} Hz"
+            raise ValueError(
+                f"the Newtonian-noise model cannot be evaluated at {where} (Nyquist frequency {nyquist:g} Hz). "
+                "Set high_frequency_cutoff (nn_high_frequency_cutoff in the gwmock backend newtonian_body12_et) "
+                "below that frequency, for example 200 Hz, or lower the sampling frequency. The engine's error is "
+                "chained as the cause."
+            ) from error
 
     def _build_segment(self, index: int) -> NDArray[np.float64]:
         """Return segment ``index``: an independent draw, or the seamless block of that index."""
@@ -348,6 +459,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             n_grid_points=self._run_metadata["n_grid_points"],
             synthesis=self._synthesis,
             low_frequency_cutoff=self._low_frequency_cutoff,
+            high_frequency_cutoff=self._high_frequency_cutoff,
             frequency_resolution=self._sampling_frequency / self._segment_samples,
             **self._stream_description(),
         )
@@ -384,9 +496,16 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
                 "synthesis": self._synthesis,
                 "block_duration": self._segment_duration if self._synthesis == "seamless" else None,
                 "low_frequency_cutoff": self._low_frequency_cutoff,
+                "high_frequency_cutoff": self._high_frequency_cutoff,
                 "frequency_resolution": self._sampling_frequency / self._segment_samples,
             },
         }
 
 
-__all__ = ["BACKEND_NAME", "PHYSICAL_MODEL", "STRAIN_UNIT", "TwelveTestMassJointSimulator"]
+__all__ = [
+    "BACKEND_NAME",
+    "ENGINE_EVALUATION_WARNING_THRESHOLD",
+    "PHYSICAL_MODEL",
+    "STRAIN_UNIT",
+    "TwelveTestMassJointSimulator",
+]

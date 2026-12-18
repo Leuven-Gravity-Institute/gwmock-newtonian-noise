@@ -473,6 +473,72 @@ class TestMetadata:
         assert _wrapper(duration=8.0, files=swapped).metadata[ENTRY_POINT_NAME]["config_hash"] == base
 
 
+class TestHighSamplingRateOptions:
+    """``nn_high_frequency_cutoff`` and ``n_grid_points`` reach the Newtonian-noise backend and the metadata."""
+
+    def test_options_reach_the_backend_and_the_metadata(self) -> None:
+        """Both options are passed on and recorded; the Newtonian-noise matrix is zero above the cutoff."""
+        wrapper = _wrapper(duration=8.0, nn_high_frequency_cutoff=6.0, n_grid_points=64)
+        extra = wrapper.metadata[ENTRY_POINT_NAME]
+        assert extra["nn_high_frequency_cutoff"] == 6.0
+        assert extra["n_grid_points"] == 64
+        json.dumps(wrapper.metadata)
+        backend = wrapper._newtonian.metadata["newtonian_body12"]
+        assert backend["high_frequency_cutoff"] == 6.0
+        assert backend["n_grid_points"] == 64
+        covariance = wrapper._newtonian.covariance()
+        above = covariance.matrix[covariance.frequencies >= 6.0]
+        assert np.max(np.abs(above)) <= 1e-25 * np.max(np.abs(covariance.matrix))
+
+    def test_defaults_are_recorded_as_none(self, wrapper) -> None:
+        """Without the options the metadata records ``None`` for both."""
+        extra = wrapper.metadata[ENTRY_POINT_NAME]
+        assert extra["nn_high_frequency_cutoff"] is None
+        assert extra["n_grid_points"] is None
+
+    @pytest.mark.parametrize("value", [float("nan"), 2.5, 17.0])
+    def test_invalid_cutoff_raises(self, value) -> None:
+        """A cutoff too close to the low cutoff or above the Nyquist frequency is refused."""
+        with pytest.raises(ValueError, match="high_frequency_cutoff"):
+            _wrapper(duration=8.0, nn_high_frequency_cutoff=value)
+
+    def test_unreachable_frequency_fails_fast_with_the_wrapper_option_named(self) -> None:
+        """A model that cannot reach the Nyquist frequency raises at once and names ``nn_high_frequency_cutoff``."""
+        slow = copy.deepcopy(SITE)
+        slow["medium"] = {"c_p": 600.0, "c_s": 300.0, "density": 2700.0}
+        with pytest.raises(ValueError, match="nn_high_frequency_cutoff") as caught:
+            NewtonianNoiseWithInstrument(
+                nn_config=slow,
+                instrument_psd_files=PSD_FILES,
+                detectors=DETECTORS,
+                duration=64.0,
+                sampling_frequency=512.0,
+                seed=1,
+            )
+        assert "256 Hz" in str(caught.value)
+
+    def test_lfhf_weights_and_combined_covariance_use_the_faded_matrix(self) -> None:
+        """Above the cutoff the LF/HF weights and the combined matrix are those of a run without Newtonian noise."""
+        from gwmock_newtonian_noise.combination import combined_covariance, lf_total_psd, lfhf_weights
+
+        cutoff = 6.0
+        faded = _wrapper(duration=8.0, mode="lfhf", hf_psd_files=PSD_FILES, nn_high_frequency_cutoff=cutoff)
+        plain = _wrapper(duration=8.0, mode="lfhf", hf_psd_files=PSD_FILES)
+        frequencies, w_lf, w_hf = faded.weights()
+        np.testing.assert_array_equal(faded._c_nn, faded._newtonian.covariance().matrix)
+        above = frequencies >= cutoff
+        no_nn = np.zeros_like(faded._c_nn)
+        w_lf_free, w_hf_free = lfhf_weights(lf_total_psd(no_nn, faded._s_instrument, None, 0.0), faded._s_hf)
+        np.testing.assert_allclose(w_lf[above], w_lf_free[above], rtol=1e-12)
+        np.testing.assert_allclose(w_hf[above], w_hf_free[above], rtol=1e-12)
+        combined = faded.combined_covariance()[1]
+        free = combined_covariance(no_nn, faded._s_instrument, faded._s_hf, None, 0.0)
+        np.testing.assert_allclose(combined[above], free[above], rtol=1e-12, atol=1e-30 * np.max(np.abs(free)))
+        below = (frequencies > 2.0) & (frequencies < cutoff - 1.0)
+        np.testing.assert_allclose(combined[below], plain.combined_covariance()[1][below], rtol=1e-9)
+        assert not np.allclose(plain.combined_covariance()[1][above], free[above], rtol=1e-6, atol=0.0)
+
+
 EXAMPLE = Path(__file__).resolve().parents[2] / "docs" / "examples" / "gwmock_newtonian_noise.yaml"
 
 
