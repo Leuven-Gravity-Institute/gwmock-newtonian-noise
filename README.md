@@ -17,97 +17,21 @@ and the joint strain+witness covariance and realizations built from them. It
 also provides the twelve-test-mass model of the correlated Newtonian noise of
 the three interferometers (see below).
 
-Three backends implement the optional
-[`JointStrainWitnessSimulator` protocol](https://github.com/Leuven-Gravity-Institute/gwmock-noise/blob/main/src/gwmock_noise/simulators/joint_protocol.py)
-from the public
-[`gwmock-noise`](https://github.com/Leuven-Gravity-Institute/gwmock-noise)
-package, and all register themselves as `gwmock_noise.joint_backends` entry
-points, so `gwmock-noise` discovers them without importing this package
-directly:
-
-- `newtonian_rayleigh` (`gwmock_newtonian_noise.joint.NewtonianJointSimulator`)
-  — the physical backend: three ET strains plus N witnesses, with a Hermitian
-  positive-semidefinite one-sided joint covariance and seeded realizations of a
-  declared segmented process (see the module docstring for the process and the
-  cross-spectrum sign convention).
-- `newtonian_body12`
-  (`gwmock_newtonian_noise.twelve.backend.TwelveTestMassJointSimulator`) —
-  strain only: seeded realizations of the three ET strains with the
-  twelve-test-mass covariance of a `TwelveTestMassConfig` (no witness channels),
-  as independent segments (default) or, with `synthesis="seamless"`, as one
-  stationary series without segment joins (blocks of at least 64 s, a
-  `low_frequency_cutoff` below which the spectrum is zero).
-- `newtonian_scaffold`
-  (`gwmock_newtonian_noise.simulator.NewtonianScaffoldSimulator`) — a
-  physics-free placeholder (temporally white, fixed equicorrelation) kept for
-  protocol and adapter conformance tests.
-
-A compatibility adapter (`StrainOnlyAdapter`) lets existing `gwmock-noise`
-consumers receive strain-only output from either backend.
-
-## Use in gwmock
-
-The `newtonian_body12_et` noise backend (entry point of the group
-`gwmock.noise`,
-`gwmock_newtonian_noise.gwmock_wrapper.NewtonianNoiseWithInstrument`) sums the
-instrument noise of each interferometer, read from a PSD file per
-interferometer, and the correlated twelve-test-mass Newtonian noise on one
-sample grid, with one seed. Install `gwmock-newtonian-noise[gwmock]` and see
-[`docs/examples/gwmock_newtonian_noise.yaml`](docs/examples/gwmock_newtonian_noise.yaml)
-for a configuration. The instrument curves must not contain the modelled
-Newtonian noise. With `mode="lfhf"` the backend also adds an independent
-high-frequency stream and an optional cavern-acoustic term and combines them
-with inverse-noise weights; the analytic weights and channel matrix are in
-`gwmock_newtonian_noise.combination` and need no simulator.
-
 ## Installation
 
 ```bash
 pip install gwmock-newtonian-noise
 ```
 
-The package requires Python 3.13 or later.
+The package requires Python 3.13 or later. For the gwmock noise backend, install
+`gwmock-newtonian-noise[gwmock]`.
 
-## Broader Newtonian-noise families
+## Example
 
-`gwmock_newtonian_noise.families` extends the physics beyond the minimal
-Rayleigh field, for out-of-family tests. Every family is a set of independent
-latent modes with a displacement and a Newtonian-acceleration response, so one
-generic consumer builds the strain, witness and joint covariances and
-realizations for all of them, and independent families combine by mixing:
-
-- `RayleighFamily` — the existing Rayleigh field through the family contract (it
-  reproduces the existing joint covariance), plus `phase_velocity_spread`, a
-  lateral-inhomogeneity proxy;
-- `BodyWaveFamily` — P, SV and SH plane body waves with separate, required PSDs
-  and a three-dimensional directional density, either in the infinite-medium
-  limit or in a half-space with free-surface reflections;
-  `equipartitioned_body_waves` is the diffuse (scattering-limit) field;
-- `LoveWaveFamily` — fundamental Love waves of a layer over a half-space; they
-  source no field-intrinsic gravity in this geometry but are seen by horizontal
-  witnesses and reach the strain through the cavity term;
-- `PointSourceFamily` — localized isotropic P-wave sources with their near
-  field;
-- `CavityModel` — the cavity-wall term of a test mass in an underground hall.
-
-Sensors and test masses are placed in three dimensions (`z` is depth). No family
-fixes a site: each lists its site parameters in `UNANCHORED_PARAMETERS`, none of
-which has a default, and every value used in the tests is illustrative. Layered
-Rayleigh modes, topography, attenuation, cavity scattering and free-surface
-effects on point sources are not modelled.
-
-## 12-test-mass correlated Newtonian noise
-
-`gwmock_newtonian_noise.twelve` computes the correlated Newtonian noise of the
-three interferometers of a triangular detector from the twelve cavity mirrors
-(test masses): a homogeneous half-space body-wave field with free-surface
-reflections, gravity of the bulk, the surface and the cavern, and the
-four-mirror strain of each interferometer. It returns the Hermitian 3×3 strain
-cross-spectral matrix, built from one independent 4×4 block per corner of the
-triangle: correlations between corners about 10 km apart are not modelled. Site
-values are caller inputs; the two named presets are **provisional** and emit a
-warning. The model, its equations and its limits are described on the
-[model page](https://leuven-gravity-institute.github.io/gwmock-newtonian-noise/twelve_test_mass_model/).
+The twelve-test-mass model returns the Hermitian 3×3 strain cross-spectral
+matrix of the three interferometers. Site values are caller inputs; the two
+named presets are **provisional** and emit a warning. This prints the
+correlation coefficient of interferometers 1 and 2:
 
 <!-- twelve-tm-example:start -->
 
@@ -133,29 +57,18 @@ for frequency, value in zip(frequencies, alpha.real, strict=True):
 
 <!-- twelve-tm-example:end -->
 
-The strain-only backend `newtonian_body12` draws correlated realizations from
-the same configuration, and `newtonian_body12_et` adds instrument noise for
-gwmock (see above).
+## Documentation
 
-### Migrating from 0.1
-
-Complex cross-spectra and covariances are now `S_ab ∝ E[X_a conj(X_b)]` (Harms'
-convention, `X = numpy.fft.rfft(x)`): a pure delay `x_b(t) = x_a(t − τ)` gives
-`S_ab = S_aa exp(+2πi f τ)`. Complex values computed or stored with 0.1 must be
-conjugated (`np.conj`). Note that `scipy.signal.csd(x, y)` estimates
-`E[conj(X) Y] = conj(S_xy)` in this convention, so compare `S_xy` with
-`csd(y, x)`. Real PSDs and real (untimed, isotropic) matrices are unchanged. The
-convention is stated once in the docstring of
-`gwmock_newtonian_noise.covariance` and checked by
-`tests/core/test_csd_convention.py`.
-
-### Limitations
-
-Not modelled: layering, topography, attenuation, scattering by the cavern (the
-cavern is a small sphere, valid for kR ≪ 1; no non-spherical halls or tunnels),
-rotations and tilt coupling, and correlations between corners (no 10 km
-correlations). The Rayleigh component is optional and independent of the body
-waves. The presets are provisional and no site is built in.
+- [Quick start](https://leuven-gravity-institute.github.io/gwmock-newtonian-noise/quickstart/):
+  install, compute the covariance and draw a strain series.
+- [Backends](https://leuven-gravity-institute.github.io/gwmock-newtonian-noise/backends/):
+  `newtonian_rayleigh`, `newtonian_body12`, `newtonian_body12_et` (gwmock) and
+  `newtonian_scaffold`, the field families and the compatibility adapter.
+- [Twelve-test-mass model](https://leuven-gravity-institute.github.io/gwmock-newtonian-noise/twelve_test_mass_model/):
+  equations, presets and limitations.
+- [Migrating from 0.1](https://leuven-gravity-institute.github.io/gwmock-newtonian-noise/migration/):
+  the cross-spectrum sign convention.
+- [API reference](https://leuven-gravity-institute.github.io/gwmock-newtonian-noise/api/).
 
 ## Development
 

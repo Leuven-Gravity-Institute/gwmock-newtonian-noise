@@ -45,8 +45,15 @@ Copyright &copy; 2026 Isaac C. F. Wong
 #
 # Read more: https://zensical.org/docs/setup/navigation/
 nav = [
-  { "Get Started" = "index.md" },
-  { "Twelve-test-mass model" = "twelve_test_mass_model.md" },
+  { "Home" = "index.md" },
+  { "Quick start" = "quickstart.md" },
+  { "Guides" = [
+    { "Backends" = "backends.md" },
+  ] },
+  { "Theory" = [
+    { "Twelve-test-mass model" = "twelve_test_mass_model.md" },
+    { "Migrating from 0.1" = "migration.md" },
+  ] },
   { "API" = [
     { "Overview" = "api/index.md" },
     { "Configuration" = "api/config.md" },

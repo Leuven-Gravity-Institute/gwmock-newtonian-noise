@@ -187,6 +187,37 @@ update code
 more fixes (no type/scope)
 ```
 
+## Writing a tutorial
+
+Tutorials are Markdown pages in `docs/` with a script in `docs/examples/` that
+the tests run. No notebooks and no figures.
+
+- **Page outline.** Goal (one paragraph: what the reader gets), prerequisites
+  (install, earlier pages), steps (the script, included with
+  `--8<-- "docs/examples/<name>.py"` in a `python` block, and what each part
+  does), output, next steps (links). Put `<!-- fmt:off -->` and
+  `<!-- prettier-ignore -->` before that block and `<!-- fmt:on -->` after it,
+  as in `docs/quickstart.md`, so that ruff and prettier leave the include line
+  alone.
+- **Script.** One file `docs/examples/<name>.py` with a module docstring that
+  says what it shows and how to run it. It prints what the reader should look
+  at, deterministically: a fixed seed, rounded numbers, no timings, no paths.
+- **Output block.** The page shows the printed output in one `text` block
+  between `<!-- output:<name>:start -->` and `<!-- output:<name>:end -->`. A
+  test calls the `docs_example` fixture of `tests/docs/conftest.py`, e.g.
+  `docs_example("<name>.py", "<page>.md", "<name>")`: it runs the script in a
+  fresh single-thread interpreter and fails if the output differs from the
+  block. After changing the script, paste its new output into the block.
+- **Runtime.** Under 30 s on one core (`OMP_NUM_THREADS=1`). Use small sampling
+  rates and short durations; the covariance step evaluates the model at every
+  frequency bin.
+- **Values.** Every parameter value is illustrative and labelled as such. No
+  site defaults and no real detector curves; presets are provisional and the
+  page says so.
+- **Sources.** Cite only published or arXiv papers.
+- **Navigation.** Add the page to `nav` in `zensical.toml` in the same change,
+  under "Tutorials" (create the section with its first page).
+
 ## 💡 Tips
 
 - Be kind and constructive in your communication.
