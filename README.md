@@ -102,12 +102,11 @@ effects on point sources are not modelled.
 three interferometers of a triangular detector from the twelve cavity mirrors
 (test masses): a homogeneous half-space body-wave field with free-surface
 reflections, gravity of the bulk, the surface and the cavern, and the
-four-mirror strain of each interferometer. It returns the Hermitian $3\times 3$
-strain cross-spectral matrix, built from one independent $4\times 4$ block per
-corner of the triangle: correlations between corners about 10 km apart are not
-modelled. Site values are caller inputs; the two named presets are
-**provisional** and emit a warning. The model, its equations and its limits are
-described on the
+four-mirror strain of each interferometer. It returns the Hermitian 3×3 strain
+cross-spectral matrix, built from one independent 4×4 block per corner of the
+triangle: correlations between corners about 10 km apart are not modelled. Site
+values are caller inputs; the two named presets are **provisional** and emit a
+warning. The model, its equations and its limits are described on the
 [model page](https://leuven-gravity-institute.github.io/gwmock-newtonian-noise/twelve_test_mass_model/).
 
 <!-- twelve-tm-example:start -->
@@ -140,22 +139,22 @@ gwmock (see above).
 
 ### Migrating from 0.1
 
-Complex cross-spectra and covariances are now $S_{ab} \propto E[X_a X_b^{\ast}]$
-(Harms' convention, `X = numpy.fft.rfft(x)`): a pure delay $x_b(t) = x_a(t -
-\tau)$ gives $S_{ab} = S_{aa}\, e^{+2\pi i f\tau}$. Complex values computed or
-stored with 0.1 must be conjugated (`np.conj`). Note that
-`scipy.signal.csd(x, y)` estimates $E[X^{\ast} Y] = S_{xy}^{\ast}$ in this
-convention, so compare `S_xy` with `csd(y, x)`. Real PSDs and real (untimed,
-isotropic) matrices are unchanged. The convention is stated once in the
-docstring of `gwmock_newtonian_noise.covariance` and checked by
+Complex cross-spectra and covariances are now `S_ab ∝ E[X_a conj(X_b)]` (Harms'
+convention, `X = numpy.fft.rfft(x)`): a pure delay `x_b(t) = x_a(t − τ)` gives
+`S_ab = S_aa exp(+2πi f τ)`. Complex values computed or stored with 0.1 must be
+conjugated (`np.conj`). Note that `scipy.signal.csd(x, y)` estimates
+`E[conj(X) Y] = conj(S_xy)` in this convention, so compare `S_xy` with
+`csd(y, x)`. Real PSDs and real (untimed, isotropic) matrices are unchanged. The
+convention is stated once in the docstring of
+`gwmock_newtonian_noise.covariance` and checked by
 `tests/core/test_csd_convention.py`.
 
 ### Limitations
 
 Not modelled: layering, topography, attenuation, scattering by the cavern (the
-cavern is a small sphere, valid for $kR \ll 1$; no non-spherical halls or
-tunnels), rotations and tilt coupling, and correlations between corners (no 10
-km correlations). The Rayleigh component is optional and independent of the body
+cavern is a small sphere, valid for kR ≪ 1; no non-spherical halls or tunnels),
+rotations and tilt coupling, and correlations between corners (no 10 km
+correlations). The Rayleigh component is optional and independent of the body
 waves. The presets are provisional and no site is built in.
 
 ## Development

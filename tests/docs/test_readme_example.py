@@ -63,9 +63,20 @@ def test_readme_has_no_version_number() -> None:
     assert not re.search(r"\bv?\d+\.\d+(\.\d+)?\b", remaining)
 
 
-def test_readme_math_survived_the_formatter() -> None:
-    r"""The conjugates in the migration note are written ``\ast``; ``^_`` or ``\_`` inside math is a formatter accident."""
+def test_readme_has_no_tex_math() -> None:
+    """The README is also shown on PyPI, which renders no math: its formulas are plain text, not TeX."""
     text = README.read_text(encoding="utf-8")
-    assert "^_" not in text
-    assert "\\_{" not in text
-    assert text.count("^{\\ast}") >= 3
+    prose = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    assert not re.search(r"\$[^$\n]+\$", prose)
+    assert "$$" not in prose
+    assert "\\(" not in prose
+    assert "\\[" not in prose
+
+
+def test_readme_conjugate_identities_are_plain_text() -> None:
+    """The migration note states the CSD convention and its scipy counterpart with explicit conjugates."""
+    text = README.read_text(encoding="utf-8")
+    assert "`S_ab ∝ E[X_a conj(X_b)]`" in text
+    assert "`x_b(t) = x_a(t \u2212 τ)`" in text  # U+2212 MINUS SIGN, as in the README
+    assert "`S_ab = S_aa exp(+2πi f τ)`" in text
+    assert "`E[conj(X) Y] = conj(S_xy)`" in text
