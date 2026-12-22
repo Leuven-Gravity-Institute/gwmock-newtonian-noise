@@ -28,3 +28,9 @@ def test_gwmock_tutorial_configuration_validates_in_gwmock() -> None:
     config_module = pytest.importorskip("gwmock.cli.utils.config")
     config = config_module.load_config(EXAMPLES / "tutorial_gwmock.yaml")
     assert config.orchestration.noise.backend == "newtonian_body12_et"
+
+
+def test_seismometers_tutorial_output_equals_the_page(docs_example) -> None:
+    """``docs/examples/tutorial_seismometers.py`` runs single-threaded in time; its output is the page's block."""
+    run = docs_example("tutorial_seismometers.py", "tutorials/seismometers.md", "tutorial_seismometers")
+    assert "same seed, same samples: True" in run.stdout

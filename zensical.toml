@@ -50,6 +50,7 @@ nav = [
   { "Tutorials" = [
     { "Newtonian noise alone" = "tutorials/newtonian_noise.md" },
     { "Newtonian noise in gwmock" = "tutorials/gwmock.md" },
+    { "Seismometers" = "tutorials/seismometers.md" },
   ] },
   { "Guides" = [
     { "Backends" = "backends.md" },
