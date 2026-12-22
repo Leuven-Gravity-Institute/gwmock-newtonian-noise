@@ -47,6 +47,9 @@ Copyright &copy; 2026 Isaac C. F. Wong
 nav = [
   { "Home" = "index.md" },
   { "Quick start" = "quickstart.md" },
+  { "Tutorials" = [
+    { "Newtonian noise alone" = "tutorials/newtonian_noise.md" },
+  ] },
   { "Guides" = [
     { "Backends" = "backends.md" },
   ] },

@@ -31,6 +31,9 @@ families behind it.
 
 - [Quick start](quickstart.md): install, compute the covariance of the three
   interferometers and draw a strain series, in a few minutes.
+- [Tutorials](tutorials/newtonian_noise.md): step-by-step pages; the first one
+  configures the twelve-test-mass model, reads its outputs and draws a seeded
+  strain series without gwmock.
 - [Guides](backends.md): the backends and how to use them in gwmock.
 - [Theory](twelve_test_mass_model.md): the twelve-test-mass model, its equations
   and its limits; [migrating from 0.1](migration.md) explains the cross-spectrum
