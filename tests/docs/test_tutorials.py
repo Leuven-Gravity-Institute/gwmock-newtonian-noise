@@ -34,3 +34,9 @@ def test_seismometers_tutorial_output_equals_the_page(docs_example) -> None:
     """``docs/examples/tutorial_seismometers.py`` runs single-threaded in time; its output is the page's block."""
     run = docs_example("tutorial_seismometers.py", "tutorials/seismometers.md", "tutorial_seismometers")
     assert "same seed, same samples: True" in run.stdout
+
+
+def test_mitigation_lfhf_tutorial_output_equals_the_page(docs_example) -> None:
+    """``docs/examples/tutorial_mitigation_lfhf.py`` runs without gwmock in time; its output is the page's block."""
+    run = docs_example("tutorial_mitigation_lfhf.py", "tutorials/mitigation_lfhf.md", "tutorial_mitigation_lfhf")
+    assert "a_ac = 0 equals no cavern files: True" in run.stdout

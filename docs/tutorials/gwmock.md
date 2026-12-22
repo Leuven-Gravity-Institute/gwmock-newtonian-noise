@@ -223,6 +223,8 @@ in detail.
 
 ## Next steps
 
+- [Mitigation and LF/HF combination](mitigation_lfhf.md): reduce the seismic
+  field with `kappa` and add a high-frequency stream and a cavern-acoustic term.
 - [gwmock noise backend](../api/gwmock.md): every argument of
   `NewtonianNoiseWithInstrument`, the LF/HF combination and the progress log.
 - [Backends](../backends.md): the other backends of this package.
