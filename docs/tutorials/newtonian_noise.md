@@ -186,8 +186,8 @@ another seed, other samples: True
 
 ## Next steps
 
-- [Backends](../backends.md#use-in-gwmock): add this noise to a gwmock
-  simulation with `newtonian_body12_et`.
+- [Newtonian noise in gwmock](gwmock.md): add this noise to a gwmock simulation,
+  together with the instrument noise, with `newtonian_body12_et`.
 - [Twelve-test-mass model](../twelve_test_mass_model.md): the equations, the
   engines, the presets and the limits of the model.
 - [API: twelve test masses](../api/twelve.md): every class and function used

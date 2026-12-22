@@ -49,6 +49,7 @@ nav = [
   { "Quick start" = "quickstart.md" },
   { "Tutorials" = [
     { "Newtonian noise alone" = "tutorials/newtonian_noise.md" },
+    { "Newtonian noise in gwmock" = "tutorials/gwmock.md" },
   ] },
   { "Guides" = [
     { "Backends" = "backends.md" },
