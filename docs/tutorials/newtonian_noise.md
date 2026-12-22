@@ -186,6 +186,8 @@ another seed, other samples: True
 
 ## Next steps
 
+- [Choosing parameters](../guides/choosing_parameters.md): what to put in each
+  field for your own study.
 - [Newtonian noise in gwmock](gwmock.md): add this noise to a gwmock simulation,
   together with the instrument noise, with `newtonian_body12_et`.
 - [Twelve-test-mass model](../twelve_test_mass_model.md): the equations, the

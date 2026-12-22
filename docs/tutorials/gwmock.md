@@ -217,9 +217,9 @@ n_grid_points: 1024
 ```
 
 Without a cutoff, a run whose Nyquist frequency is beyond the reach of the model
-stops at once with an error that names the frequency and this option. The
-[backend reference](../api/gwmock.md#high-sampling-rates) describes both options
-in detail.
+stops at once with an error that names the frequency and this option. The guide
+[Choosing parameters](../guides/choosing_parameters.md#high-sampling-rates)
+explains how to choose both values and how to check them.
 
 ## Next steps
 

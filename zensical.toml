@@ -55,6 +55,7 @@ nav = [
   ] },
   { "Guides" = [
     { "Backends" = "backends.md" },
+    { "Choosing parameters" = "guides/choosing_parameters.md" },
   ] },
   { "Theory" = [
     { "Twelve-test-mass model" = "twelve_test_mass_model.md" },

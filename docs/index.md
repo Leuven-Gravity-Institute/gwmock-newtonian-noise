@@ -34,7 +34,9 @@ families behind it.
 - [Tutorials](tutorials/newtonian_noise.md): step-by-step pages; the first one
   configures the twelve-test-mass model, reads its outputs and draws a seeded
   strain series without gwmock.
-- [Guides](backends.md): the backends and how to use them in gwmock.
+- Guides: the [backends](backends.md) and how to use them in gwmock, and
+  [choosing parameters](guides/choosing_parameters.md), what to put in each
+  field.
 - [Theory](twelve_test_mass_model.md): the twelve-test-mass model, its equations
   and its limits; [migrating from 0.1](migration.md) explains the cross-spectrum
   sign convention.
