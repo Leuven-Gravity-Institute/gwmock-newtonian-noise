@@ -45,8 +45,22 @@ Copyright &copy; 2026 Isaac C. F. Wong
 #
 # Read more: https://zensical.org/docs/setup/navigation/
 nav = [
-  { "Get Started" = "index.md" },
-  { "Twelve-test-mass model" = "twelve_test_mass_model.md" },
+  { "Home" = "index.md" },
+  { "Quick start" = "quickstart.md" },
+  { "Tutorials" = [
+    { "Newtonian noise alone" = "tutorials/newtonian_noise.md" },
+    { "Newtonian noise in gwmock" = "tutorials/gwmock.md" },
+    { "Mitigation and LF/HF combination" = "tutorials/mitigation_lfhf.md" },
+    { "Seismometers" = "tutorials/seismometers.md" },
+  ] },
+  { "Guides" = [
+    { "Backends" = "backends.md" },
+    { "Choosing parameters" = "guides/choosing_parameters.md" },
+  ] },
+  { "Theory" = [
+    { "Twelve-test-mass model" = "twelve_test_mass_model.md" },
+    { "Migrating from 0.1" = "migration.md" },
+  ] },
   { "API" = [
     { "Overview" = "api/index.md" },
     { "Configuration" = "api/config.md" },
@@ -88,7 +102,9 @@ nav = [
 # The path provided should be relative to the "docs_dir".
 #
 # Read more: https://zensical.org/docs/customization/#additional-javascript
-#extra_javascript = ["javascripts/extra.js"]
+#
+# mathjax.js also loads MathJax itself, pinned to one release and checked against a hash.
+extra_javascript = ["javascripts/mathjax.js"]
 
 # ----------------------------------------------------------------------------
 # Section for configuring theme options

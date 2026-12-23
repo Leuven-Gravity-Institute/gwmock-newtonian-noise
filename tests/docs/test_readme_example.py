@@ -1,4 +1,4 @@
-"""The README example runs as written, and its markers are present exactly once."""
+"""The README example runs as written, its markers are present exactly once, and its text stays short and plain."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ pytestmark = pytest.mark.unit
 README = Path(__file__).resolve().parents[2] / "README.md"
 START = "<!-- twelve-tm-example:start -->"
 END = "<!-- twelve-tm-example:end -->"
+MIGRATION = README.parents[0] / "docs" / "migration.md"
+SITE = "https://leuven-gravity-institute.github.io/gwmock-newtonian-noise"
 
 
 def _marked_block() -> str:
@@ -54,18 +56,35 @@ def test_example_runs_quickly_and_prints_alpha(capsys: pytest.CaptureFixture[str
 
 
 def test_readme_has_no_version_number() -> None:
-    """The README names no release (a version in the text goes stale); only the old series "0.1" is named."""
+    """The README names no release (a version in the text goes stale); only the old series "0.1" may be named."""
     text = README.read_text(encoding="utf-8")
     prose = "\n".join(line for line in text.splitlines() if not line.startswith("[!["))
-    assert "0.1" in prose  # the migration note refers to the old series by name, not to a release number
     prose = re.sub(r"```.*?```", "", prose, flags=re.DOTALL)  # code blocks hold floats, not versions
-    remaining = prose.replace("Migrating from 0.1", "").replace("stored with 0.1", "").replace("Python 3.13", "")
+    remaining = prose.replace("Migrating from 0.1", "").replace("Python 3.13", "")
     assert not re.search(r"\bv?\d+\.\d+(\.\d+)?\b", remaining)
 
 
-def test_readme_math_survived_the_formatter() -> None:
-    r"""The conjugates in the migration note are written ``\ast``; ``^_`` or ``\_`` inside math is a formatter accident."""
+def test_readme_links_to_the_documentation() -> None:
+    """The short README points to the pages that hold the text it no longer carries."""
     text = README.read_text(encoding="utf-8")
-    assert "^_" not in text
-    assert "\\_{" not in text
-    assert text.count("^{\\ast}") >= 3
+    for page in ("quickstart/", "backends/", "twelve_test_mass_model/", "migration/", "api/"):
+        assert f"{SITE}/{page})" in text, page
+
+
+def test_readme_has_no_tex_math() -> None:
+    """The README is also shown on PyPI, which renders no math: its formulas are plain text, not TeX."""
+    text = README.read_text(encoding="utf-8")
+    prose = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    assert not re.search(r"\$[^$\n]+\$", prose)
+    assert "$$" not in prose
+    assert "\\(" not in prose
+    assert "\\[" not in prose
+
+
+def test_migration_conjugate_identities_are_plain_text() -> None:
+    """The migration page states the CSD convention and its scipy counterpart with explicit conjugates."""
+    text = MIGRATION.read_text(encoding="utf-8")
+    assert "`S_ab ∝ E[X_a conj(X_b)]`" in text
+    assert "`x_b(t) = x_a(t \u2212 τ)`" in text  # U+2212 MINUS SIGN, as on the migration page
+    assert "`S_ab = S_aa exp(+2πi f τ)`" in text
+    assert "`E[conj(X) Y] = conj(S_xy)`" in text

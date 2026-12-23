@@ -1,0 +1,51 @@
+# Tutorial gwmock configuration: instrument noise plus the correlated Newtonian noise of the twelve test masses,
+# as three strain channels. Every number is illustrative, not a site.
+# `python tutorial_gwmock.py --write-psd FOLDER` writes the three PSD files into `FOLDER/psd/`; copy this
+# file into `FOLDER` and run `gwmock simulate tutorial_gwmock.yaml` there. Every option is explained in
+# `gwmock_newtonian_noise.yaml`, the reference configuration next to this file.
+
+globals:
+    simulator-arguments:
+        # A low sampling frequency keeps the Newtonian-noise model quick to evaluate.
+        sampling-frequency: 64
+        duration: 64
+        total-duration: 128
+        start-time: 1577491218
+    working-directory: .
+    output-directory: output
+    metadata-directory: metadata
+
+orchestration:
+    noise:
+        backend: newtonian_body12_et
+        arguments:
+            nn_config:
+                medium: { c_p: 5000.0, c_s: 2500.0, density: 2700.0 }
+                geometry:
+                    d_itm: 64.0
+                    d_etm: 536.0
+                    cavity_length: 10000.0
+                    tube_spacing: 4.0
+                    inner_arm: positive
+                    depth: 300.0
+                cavern_radius: 10.0
+                field:
+                    spectrum: 1.0e-12
+                    p: 0.3333333333333333
+            # Instrument noise only, without the Newtonian noise.
+            instrument_psd_files:
+                E1: psd/instrument_E1.txt
+                E2: psd/instrument_E2.txt
+                E3: psd/instrument_E3.txt
+            detectors: [E1, E2, E3]
+            # The same two values as in `globals.simulator-arguments`.
+            duration: 64.0
+            sampling_frequency: 64.0
+            seed: 42
+        output:
+            output_directory: noise
+            file_name:
+                'E-{{ detectors }}_STRAIN_NOISE-{{ start_time }}-{{ duration
+                }}.hdf5'
+            arguments:
+                channel: '{{ detectors }}:STRAIN'

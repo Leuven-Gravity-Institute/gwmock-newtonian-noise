@@ -34,12 +34,11 @@ spectral estimates.
 ## High sampling rates
 
 Building the backend evaluates the Newtonian-noise model at every frequency bin
-of one block (64 s by default) between `low_frequency_cutoff` and the Nyquist
-frequency. The cost per bin grows with frequency (about 2 ms at a few hertz, 13
-ms at 200 Hz, 50 ms at 1 kHz on one core), and the quadrature engine stops
-converging at some kilohertz (near 1.9 kHz for the example site). At 4096 Hz
-that is 131 072 bins; before the fail-fast check described below, a run spent
-about two hours on them and then failed. Two options make high rates affordable:
+of one block between `low_frequency_cutoff` and the Nyquist frequency. The cost
+per bin grows with frequency, and the quadrature engine stops converging at some
+kilohertz. Two options make high rates affordable; the guide
+[Choosing parameters](../guides/choosing_parameters.md#high-sampling-rates)
+explains how to set them and how to check the choice.
 
 - `nn_high_frequency_cutoff` (hertz): the Newtonian-noise matrix is zero at and
   above this frequency on the block grid, and its amplitude falls as `sin²` over
@@ -48,34 +47,19 @@ about two hours on them and then failed. Two options make high rates affordable:
   at the grid frequencies and interpolates between them, so the Newtonian noise
   in the samples is zero there at the grid frequencies (up to round-off) and
   approximately zero between them. The instrument noise keeps the full band.
-  Choose a frequency where the Newtonian noise is far below the instrument
-  noise. Above the cutoff the Newtonian-noise term of the analytic spectra is
-  zero in both modes: with `mode="lf"` the channel PSD is the instrument PSD and
-  the cross-spectra are zero; with `mode="lfhf"` the output is still the
-  weighted combination of the instrument (LF) and HF noise (and the acoustic
-  term). The LF/HF weights and `combined_covariance()` use the faded matrix.
+  Above the cutoff the Newtonian-noise term of the analytic spectra is zero in
+  both modes: with `mode="lf"` the channel PSD is the instrument PSD and the
+  cross-spectra are zero; with `mode="lfhf"` the output is still the weighted
+  combination of the instrument (LF) and HF noise (and the acoustic term). The
+  LF/HF weights and `combined_covariance()` use the faded matrix.
 - `n_grid_points`: evaluate the model at that many log-spaced frequencies
   between the two cutoffs and interpolate onto the block grid (the PSD in
   log-log, the complex coherence in `log f`). Without it every bin is evaluated
   exactly; more than 10 000 exact evaluations warn.
 
-Cost and accuracy for the example site, 200 Hz cutoff, 64 s block, one core
-(largest relative PSD error and largest coherence error from 2 to 199 Hz,
-against the exact grid):
-
-| `n_grid_points` | Time | PSD error | Coherence error |
-| --------------- | ---- | --------- | --------------- |
-| none (12 735)   | 90 s | 0         | 0               |
-| 512             | 2 s  | 2e-3      | 2e-3            |
-| 1024            | 5 s  | 1e-4      | 7e-5            |
-| 2048            | 7 s  | 2e-6      | 3e-6            |
-
-The recommended high-rate setting is `nn_high_frequency_cutoff: 200` and
-`n_grid_points: 1024`; check a coarse grid against the exact one for your own
-site, whose structure in frequency may be finer. With it, 4096 s at 8192 Hz take
-under two minutes on one core. Without a cutoff, a frequency the model cannot be
-evaluated at is computed first, so the run stops at once with a `ValueError`
-naming the frequency and the option to set.
+Without a cutoff, a frequency the model cannot be evaluated at is computed
+first, so the run stops at once with a `ValueError` naming the frequency and the
+option to set.
 
 ## Progress of the covariance step
 
@@ -83,14 +67,14 @@ gwmock builds the backend before its first batch, so its progress bar
 ("Executing simulation plan") stays at 0 % while the Newtonian-noise covariance
 is computed. The backend logs that step at INFO on the logger
 `gwmock_newtonian_noise.twelve.backend` (here the example configuration at 256
-Hz, one core):
+Hz; `...` stands for the elapsed time):
 
 ```text
 newtonian_body12: covariance at 8128 frequencies (1.02-128.00 Hz, engine quadrature)
-newtonian_body12: covariance 20 % (1626/8128 frequencies, 3.3 s)
+newtonian_body12: covariance 20 % (1626/8128 frequencies, ... s)
 ...
-newtonian_body12: covariance 90 % (7315/8128 frequencies, 30.0 s)
-newtonian_body12: covariance done in 36.0 s
+newtonian_body12: covariance 90 % (7315/8128 frequencies, ... s)
+newtonian_body12: covariance done in ... s
 ```
 
 The start line gives the number of model evaluations, their range and the
