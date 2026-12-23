@@ -102,10 +102,9 @@ nav = [
 # The path provided should be relative to the "docs_dir".
 #
 # Read more: https://zensical.org/docs/customization/#additional-javascript
-extra_javascript = [
-  "javascripts/mathjax.js",
-  "https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js",
-]
+#
+# mathjax.js also loads MathJax itself, pinned to one release and checked against a hash.
+extra_javascript = ["javascripts/mathjax.js"]
 
 # ----------------------------------------------------------------------------
 # Section for configuring theme options

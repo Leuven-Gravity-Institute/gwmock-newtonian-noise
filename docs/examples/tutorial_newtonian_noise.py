@@ -95,7 +95,7 @@ print("f [Hz]  strain ASD, IFO 1 [1/sqrt(Hz)]  coherence 1-2")
 for f, asd, value in zip(frequencies, np.sqrt(psd[:, 0]), coherence_12.real, strict=True):
     print(f"{f:6.1f}  {asd:29.3e}  {value:+13.3f}")
 print(f"coherence is real here (identical corners): {np.allclose(coherence_12.imag, 0.0)}")
-print(f"identical corners give identical channels: {np.allclose(psd, psd[:, :1])}")
+print(f"identical corners give identical channels: {np.allclose(psd, psd[:, :1], rtol=1e-9, atol=0.0)}")
 print(f"provisional: {result.metadata['provisional']}, engine: {result.metadata['engine']}")
 
 # 5. Normalisations rescale the level to a target curve in 1/Hz (illustrative here). ``test_mass``: the mean
