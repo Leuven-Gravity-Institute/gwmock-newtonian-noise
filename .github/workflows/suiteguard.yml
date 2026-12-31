@@ -26,6 +26,10 @@ jobs:
                 check: [spec, base-tests, coverage]
         runs-on: ubuntu-latest
         timeout-minutes: 30
+        env:
+            # The tests run in four processes. Without this, each starts a linear-algebra thread per core,
+            # and the suite takes several times as long.
+            OMP_NUM_THREADS: '1'
         steps:
             - uses: isaac-cf-wong/suiteguard@4e19247da926c7558cebba28044cbfab2b09ff8d # v0.5.0
               with:
