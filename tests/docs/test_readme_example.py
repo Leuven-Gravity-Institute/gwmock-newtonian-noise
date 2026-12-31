@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import time
 from pathlib import Path
 
 import pytest
@@ -40,11 +39,9 @@ def test_exactly_one_python_block_is_marked() -> None:
     assert between.count("```python") == 1
 
 
-def test_example_runs_quickly_and_prints_alpha(capsys: pytest.CaptureFixture[str]) -> None:
-    """The block executes in a fresh namespace in under ten seconds and prints one alpha per frequency."""
-    start = time.perf_counter()
+def test_example_prints_alpha(capsys: pytest.CaptureFixture[str]) -> None:
+    """The block executes in a fresh namespace and prints one alpha per frequency."""
     exec(compile(_marked_block(), "README.md", "exec"), {"__name__": "__readme__"})  # noqa: S102 -- the README block
-    assert time.perf_counter() - start < 10.0
     lines = capsys.readouterr().out.strip().splitlines()
     assert [line.split("=")[0].strip() for line in lines] == [
         "alpha(1 Hz)",

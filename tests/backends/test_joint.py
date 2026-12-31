@@ -449,18 +449,34 @@ class TestProvenanceState:
         return package
 
     def test_realization_provenance_records_version_and_tree_state(self, joint_simulator) -> None:
-        """Provenance carries the package version and the source tree's commit and dirty flag."""
+        """Provenance carries the package version and the source tree's commit and dirty flag, if it is a checkout."""
         provenance = joint_simulator.generate_joint(1.0, 16.0, *_all(joint_simulator), seed=1).provenance
         restored = json.loads(json.dumps(provenance))
         assert restored == provenance
         assert provenance["backend"] == BACKEND_NAME
         assert provenance["package_version"] == gwmock_newtonian_noise.__version__
         assert provenance["gwmock_noise_version"]
-        package_dir = Path(gwmock_newtonian_noise.__file__).resolve().parent
-        top_level = Path(self._git(package_dir, "rev-parse", "--show-toplevel"))
-        assert provenance["source_commit"] == self._git(top_level, "rev-parse", "HEAD")
-        assert provenance["source_dirty"] is bool(self._git(top_level, "status", "--porcelain"))
+        top_level = Path(gwmock_newtonian_noise.__file__).resolve().parents[2]
+        if (top_level / ".git").exists():
+            assert provenance["source_commit"] == self._git(top_level, "rev-parse", "HEAD")
+            assert provenance["source_dirty"] is bool(self._git(top_level, "status", "--porcelain"))
+        else:  # a copy of the tree, such as the one in which suiteguard runs the tests
+            assert provenance["source_commit"] is None
+            assert provenance["source_dirty"] is None
         assert joint_simulator.metadata[BACKEND_NAME]["source_commit"] == provenance["source_commit"]
+
+    def test_realization_provenance_records_the_state_found_at_construction(
+        self, joint_detector_config, joint_array, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The commit and dirty flag that ``source_state`` returns reach the provenance and the metadata."""
+        state = SourceState(commit="0123abcd" * 5, dirty=True)
+        monkeypatch.setattr("gwmock_newtonian_noise.joint.source_state", lambda: state)
+        simulator = NewtonianJointSimulator(
+            joint_detector_config, joint_array, sampling_frequency=16.0, segment_duration=2.0, seed=1
+        )
+        provenance = simulator.generate_joint(1.0, 16.0, *_all(simulator), seed=1).provenance
+        assert (provenance["source_commit"], provenance["source_dirty"]) == (state.commit, state.dirty)
+        assert simulator.metadata[BACKEND_NAME]["source_commit"] == state.commit
 
     def test_source_state_tracks_a_clean_then_dirty_tree(self, tmp_path: Path) -> None:
         """A clean checkout reports its commit; a tracked edit or an untracked file marks it dirty."""

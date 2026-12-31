@@ -2,21 +2,17 @@
 
 from __future__ import annotations
 
-import os
 import re
-import subprocess
-import sys
-import time
 from pathlib import Path
 
 import pytest
 
 from gwmock_newtonian_noise.twelve import preset
+from tests.docs.conftest import run_example
 
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "docs" / "examples" / "twelve_tm_alpha.py"
 PAGE = ROOT / "docs" / "twelve_test_mass_model.md"
 FREQUENCIES = ("1", "2", "3", "5", "7", "10")
 #: A signed number with the three decimals of the page table.
@@ -25,14 +21,7 @@ NUMBER = re.compile(r"^[+-]\d+\.\d{3}$")
 
 def _example_rows() -> dict[tuple[str, str], list[str]]:
     """Run the example in a fresh single-thread interpreter and return ``(preset, p) -> values`` as printed."""
-    environment = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
-    start = time.perf_counter()
-    done = subprocess.run(  # noqa: S603 -- runs this interpreter on the repository's example file
-        [sys.executable, "-I", str(EXAMPLE)], capture_output=True, text=True, check=False, env=environment, timeout=120
-    )
-    assert done.returncode == 0, done.stderr
-    assert time.perf_counter() - start < 30.0
-    lines = done.stdout.strip().splitlines()
+    lines = run_example("twelve_tm_alpha.py").stdout.strip().splitlines()
     assert lines[0].split()[0] == "preset"
     assert [t for t in lines[0].split() if t not in ("preset", "p", "Hz")] == list(FREQUENCIES)
     rows = {}
@@ -60,7 +49,7 @@ def example_rows() -> dict[tuple[str, str], list[str]]:
 
 
 class TestAlphaExample:
-    """``docs/examples/twelve_tm_alpha.py``: runs fast, prints both presets and both ``p``, matches the page."""
+    """``docs/examples/twelve_tm_alpha.py`` prints both presets and both ``p``, and matches the page."""
 
     def test_prints_every_preset_and_p_at_the_six_frequencies(self, example_rows) -> None:
         """Two presets times ``p_eq`` and ``1/3``, six well-formed numbers each."""

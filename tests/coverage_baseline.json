@@ -1,0 +1,218 @@
+{
+    "src/gwmock_newtonian_noise/__init__.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/__main__.py": {
+        "branches": 50.0,
+        "lines": 50.0
+    },
+    "src/gwmock_newtonian_noise/_sampling.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/_segments.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/adapter.py": {
+        "branches": 75.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/cli/__init__.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/cli/info.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/cli/main.py": {
+        "branches": 50.0,
+        "lines": 96.87
+    },
+    "src/gwmock_newtonian_noise/combination.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/config.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/covariance.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/detector/__init__.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/detector/geometry.py": {
+        "branches": 70.83,
+        "lines": 93.39
+    },
+    "src/gwmock_newtonian_noise/detector/masses.py": {
+        "branches": 71.42,
+        "lines": 87.5
+    },
+    "src/gwmock_newtonian_noise/detector/newtonian.py": {
+        "branches": 83.33,
+        "lines": 95.62
+    },
+    "src/gwmock_newtonian_noise/detector/response.py": {
+        "branches": 93.75,
+        "lines": 99.08
+    },
+    "src/gwmock_newtonian_noise/detector/twelve.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/families/__init__.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/families/base.py": {
+        "branches": 90.0,
+        "lines": 97.56
+    },
+    "src/gwmock_newtonian_noise/families/body.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/families/gravity.py": {
+        "branches": 81.25,
+        "lines": 95.23
+    },
+    "src/gwmock_newtonian_noise/families/love.py": {
+        "branches": 88.88,
+        "lines": 98.07
+    },
+    "src/gwmock_newtonian_noise/families/mixture.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/families/point.py": {
+        "branches": 91.66,
+        "lines": 98.27
+    },
+    "src/gwmock_newtonian_noise/families/rayleigh.py": {
+        "branches": 90.0,
+        "lines": 98.36
+    },
+    "src/gwmock_newtonian_noise/families/response.py": {
+        "branches": 85.71,
+        "lines": 95.23
+    },
+    "src/gwmock_newtonian_noise/gwmock_wrapper.py": {
+        "branches": 95.16,
+        "lines": 98.67
+    },
+    "src/gwmock_newtonian_noise/joint.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/provenance.py": {
+        "branches": 75.0,
+        "lines": 98.87
+    },
+    "src/gwmock_newtonian_noise/rng.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/seismic/__init__.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/seismic/depth.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/seismic/field.py": {
+        "branches": 97.61,
+        "lines": 99.16
+    },
+    "src/gwmock_newtonian_noise/seismic/medium.py": {
+        "branches": 83.33,
+        "lines": 95.91
+    },
+    "src/gwmock_newtonian_noise/seismic/spectrum.py": {
+        "branches": 50.0,
+        "lines": 85.18
+    },
+    "src/gwmock_newtonian_noise/simulator.py": {
+        "branches": 87.5,
+        "lines": 95.18
+    },
+    "src/gwmock_newtonian_noise/twelve/__init__.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/api.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/backend.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/closed_form.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/config.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/corners.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/covariance.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/normalisation.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/presets.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/quadrature.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/twelve/synthesis.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/utils/__init__.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/utils/log.py": {
+        "branches": 54.54,
+        "lines": 68.88
+    },
+    "src/gwmock_newtonian_noise/version.py": {
+        "branches": 100.0,
+        "lines": 66.66
+    },
+    "src/gwmock_newtonian_noise/witness/__init__.py": {
+        "branches": 100.0,
+        "lines": 100.0
+    },
+    "src/gwmock_newtonian_noise/witness/array.py": {
+        "branches": 88.23,
+        "lines": 96.86
+    },
+    "src/gwmock_newtonian_noise/witness/response.py": {
+        "branches": 86.53,
+        "lines": 95.78
+    },
+    "src/gwmock_newtonian_noise/witness/sensor.py": {
+        "branches": 84.37,
+        "lines": 94.04
+    }
+}
