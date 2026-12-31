@@ -47,6 +47,7 @@ dev = [
   "pytest-xdist>=3.9.0",
   "pytest>=9.2.0",
   "mutmut>=3.10.0",
+  "pyright==1.1.414",
 ]
 docs = ["zensical>=0.1.8", "mkdocstrings-python>=2.0.12"]
 build = ["hatch>=1.18.2"]
@@ -98,7 +99,13 @@ include_namespace_packages = true
 src = ["src"]
 tests = ["tests"]
 record = "tests/spec_changes.toml"
-settings = ["tool.pytest", "tool.coverage", "tool.ruff"]
+settings = [
+  "tool.pytest",
+  "tool.coverage",
+  "tool.ruff",
+  "tool.pyright",
+  "tool.mutmut",
+]
 # The first three are the defaults of suiteguard; then the settings of the other linters.
 files = [
   ".pre-commit-config.yaml",
@@ -203,6 +210,43 @@ pytest_add_cli_args = [
 # the next in-process pytest run then re-imports a C extension and dies with
 # "ImportError: cannot load module more than once per process", because a C extension cannot be
 # initialised twice in one interpreter.
+
+[tool.pyright]
+include = ["src/gwmock_newtonian_noise"]
+# The oldest supported Python.
+pythonVersion = "3.13"
+# Every file passes the default mode. These pass strict mode too; add new files here where they can pass it.
+strict = [
+  "src/gwmock_newtonian_noise/__init__.py",
+  "src/gwmock_newtonian_noise/__main__.py",
+  "src/gwmock_newtonian_noise/_sampling.py",
+  "src/gwmock_newtonian_noise/cli/__init__.py",
+  "src/gwmock_newtonian_noise/cli/main.py",
+  "src/gwmock_newtonian_noise/config.py",
+  "src/gwmock_newtonian_noise/detector/__init__.py",
+  "src/gwmock_newtonian_noise/detector/geometry.py",
+  "src/gwmock_newtonian_noise/detector/masses.py",
+  "src/gwmock_newtonian_noise/detector/newtonian.py",
+  "src/gwmock_newtonian_noise/detector/response.py",
+  "src/gwmock_newtonian_noise/detector/twelve.py",
+  "src/gwmock_newtonian_noise/families/__init__.py",
+  "src/gwmock_newtonian_noise/families/base.py",
+  "src/gwmock_newtonian_noise/families/gravity.py",
+  "src/gwmock_newtonian_noise/families/mixture.py",
+  "src/gwmock_newtonian_noise/families/point.py",
+  "src/gwmock_newtonian_noise/rng.py",
+  "src/gwmock_newtonian_noise/seismic/__init__.py",
+  "src/gwmock_newtonian_noise/seismic/depth.py",
+  "src/gwmock_newtonian_noise/seismic/field.py",
+  "src/gwmock_newtonian_noise/seismic/medium.py",
+  "src/gwmock_newtonian_noise/twelve/__init__.py",
+  "src/gwmock_newtonian_noise/twelve/synthesis.py",
+  "src/gwmock_newtonian_noise/utils/__init__.py",
+  "src/gwmock_newtonian_noise/utils/log.py",
+  "src/gwmock_newtonian_noise/version.py",
+  "src/gwmock_newtonian_noise/witness/__init__.py",
+  "src/gwmock_newtonian_noise/witness/sensor.py",
+]
 
 [tool.ruff]
 line-length = 120 # Matches Black's default
