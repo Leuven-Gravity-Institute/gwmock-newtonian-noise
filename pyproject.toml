@@ -108,10 +108,9 @@ files = [
   ".prettierrc",
   ".typos.toml",
 ]
-# A test file that the default run leaves out as a whole: its name keeps pytest from collecting it, and the publish
-# workflows run it by its path. Neither base-tests nor coverage runs it, so any change to its code is declared, in a
-# pull request that changes no code.
-checkers = ["tests/smoke_test.py"]
+# No test file is left out of the default run as a whole, so `checkers` is not set. List one here when it is added: any
+# change to its code then has to be declared, since neither base-tests nor coverage runs it.
+
 # May come with code once declared, since it cannot be split from the code: a suppression comment on a
 # new line, and a new test that skips where an optional package is missing. An existing test that gains a
 # skip still runs in base-tests, which uses main's copy of it.

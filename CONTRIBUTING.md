@@ -129,12 +129,10 @@ submitting a pull request—this guide will help you get started.
       fails, its log shows the baseline it measured.
     - **suiteguard (spec)** compares the pull request with `main` and lists the ways it finds in which
       it weakens the checks: a removed test or assertion, an added skip, a loosened tolerance, a
-      changed checker setting, and so on. Any change to the code of the test files that the default
-      run leaves out as a whole (`checkers` in the settings) counts too, since the other two checks
-      do not run them. Each must be declared in the spec-change record (`tests/spec_changes.toml`),
-      in a pull request that changes no code. Two kinds of change may come with code once they are
-      declared, since they often cannot be split from it: an added suppression comment (such as
-      `# noqa`) and an added skip.
+      changed checker setting, and so on. Each must be declared in the spec-change record
+      (`tests/spec_changes.toml`), in a pull request that changes no code. Two kinds of change may
+      come with code once they are declared, since they often cannot be split from it: an added
+      suppression comment (such as `# noqa`) and an added skip.
 
     To change behaviour that existing tests pin down, use two pull requests:
 
@@ -158,7 +156,9 @@ submitting a pull request—this guide will help you get started.
     cannot see.
 
     Marking an existing test `integration` takes it out of the default run, so it has to be declared
-    too. The checks do not run the tests with that mark.
+    too. **suiteguard (base-tests)** and **suiteguard (coverage)** do not run the tests with that
+    mark. A test file that holds only such tests belongs in `checkers`, under
+    `[tool.suiteguard.spec]`: any change to its code then has to be declared.
 
     You can run the checks locally, with `main` merged into your branch. These commands put a copy of
     `main` and their results in a new temporary directory:
