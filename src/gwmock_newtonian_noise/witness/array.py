@@ -73,10 +73,10 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -132,7 +132,7 @@ def _hermitian_eigenvalues(matrix: NDArray[np.complexfloating]) -> NDArray[np.fl
     """Return the real eigenvalues of the Hermitian part of ``matrix``."""
     array = np.asarray(matrix, dtype=complex)
     hermitian = 0.5 * (array + array.conj().T)
-    return np.linalg.eigvalsh(hermitian)
+    return np.asarray(np.linalg.eigvalsh(hermitian), dtype=np.float64)
 
 
 def effective_rank(matrix: NDArray[np.complexfloating], rtol: float = _DEFAULT_RANK_RTOL) -> int:
@@ -596,7 +596,7 @@ class WitnessArray:
             SensorManifest(
                 name=sensor.name,
                 position=sensor.position,
-                orientation=tuple(float(value) for value in sensor.unit_orientation),
+                orientation=_three_floats(sensor.unit_orientation),
                 quantity=sensor.quantity,
                 unit=sensor.unit,
                 calibration=complex(sensor.calibration),
@@ -712,6 +712,11 @@ _SITE_ORDER_DESCRIPTION = {
 }
 
 
+def _three_floats(vector: Iterable[float]) -> tuple[float, float, float]:
+    """Return ``vector`` as a tuple of floats; the sensor that takes it rejects one that has not three components."""
+    return cast("tuple[float, float, float]", tuple(float(value) for value in vector))
+
+
 def _radial_orientation(
     position: tuple[float, float, float], center: tuple[float, float]
 ) -> tuple[float, float, float]:
@@ -793,7 +798,7 @@ def nested_disk_array(  # noqa: PLR0913 -- one parameter per physically distinct
         elif isinstance(orientation, str):
             raise ValueError(f"unknown orientation rule {orientation!r}; use 'radial' or a 3-vector.")
         else:
-            axis = tuple(float(value) for value in orientation)
+            axis = _three_floats(orientation)
         sensors.append(
             WitnessSensor(
                 name=f"{name_prefix}{index}",

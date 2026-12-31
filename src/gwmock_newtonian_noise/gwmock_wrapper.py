@@ -55,7 +55,7 @@ import hashlib
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 from gwmock_noise import ColoredNoiseSimulator
@@ -394,7 +394,9 @@ class NewtonianNoiseWithInstrument:
         self._nn_component = StrainOnlyAdapter(self._newtonian)
         self._components: list[tuple[str, NoiseSimulator]] = [
             (INSTRUMENT_COMPONENT, self._instrument),
-            (NEWTONIAN_COMPONENT, self._nn_component),
+            # The protocol declares its attributes as writable, and the adapter's are read-only properties. The
+            # composite only calls ``generate`` and reads ``metadata``.
+            (NEWTONIAN_COMPONENT, cast("NoiseSimulator", self._nn_component)),
         ]
         self._mode = mode
         self._detector_names = detector_names

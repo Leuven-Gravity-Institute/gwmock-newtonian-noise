@@ -67,7 +67,7 @@ import logging
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 import numpy as np
 from gwmock_noise.simulators.joint_protocol import (
@@ -142,6 +142,12 @@ def _factor(matrix: NDArray[np.complex128]) -> NDArray[np.complex128]:
     return vectors * np.sqrt(np.clip(eigenvalues, 0.0, None))[..., None, :]
 
 
+class _StreamDescription(TypedDict, total=False):
+    """The provenance field naming the seed streams, absent where the default of the model holds."""
+
+    rng_stream: str
+
+
 class TwelveTestMassJointSimulator(SegmentedJointSimulator):
     """Strain-only joint simulator of the twelve-test-mass Newtonian noise.
 
@@ -213,7 +219,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             synthesis, segment_duration, block_duration, low_frequency_cutoff
         )
         segment_samples = segment_sample_count(sampling_frequency, segment_duration)
-        if synthesis == "seamless":
+        if cutoff is not None:  # Only the seamless process has a low cutoff.
             if segment_duration < MIN_BLOCK_DURATION:
                 raise ValueError(f"block_duration must be at least {MIN_BLOCK_DURATION:g} s, got {segment_duration}.")
             if cutoff >= sampling_frequency / 2.0:
@@ -244,7 +250,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
         self._low_frequency_cutoff = cutoff
         self._high_frequency_cutoff = high_cutoff
         self._synthesizer: SeamlessSynthesizer | None = None
-        if synthesis == "seamless":
+        if cutoff is not None:
             self._synthesizer = SeamlessSynthesizer(
                 self._matrix,
                 block_samples=segment_samples,
@@ -322,8 +328,11 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
                 f"low edge of the band ({low:g} Hz) and its high edge ({high:g} Hz, high_frequency_cutoff or the "
                 "Nyquist frequency); raise high_frequency_cutoff or use a longer segment."
             )
-        coarse = n_grid_points is not None and band.size > n_grid_points
-        grid = np.geomspace(band[0], band[-1], n_grid_points) if coarse else band
+        coarse = False
+        grid = band
+        if n_grid_points is not None and band.size > n_grid_points:
+            coarse = True
+            grid = np.geomspace(band[0], band[-1], n_grid_points)
         progress = ProgressLog(logger, BACKEND_NAME, grid.size)
         engine = self._config.numerics.engine
         if coarse:
@@ -400,7 +409,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
     def _build_segment(self, index: int) -> NDArray[np.float64]:
         """Return segment ``index``: an independent draw, or the seamless block of that index."""
         if self._synthesizer is not None:
-            return self._synthesizer.block(int(self._entropy), index)
+            return self._synthesizer.block(self._root_entropy(), index)
         return super()._build_segment(index)
 
     def _synthesize_segment(self, seed: np.random.SeedSequence) -> NDArray[np.float64]:
@@ -500,7 +509,7 @@ class TwelveTestMassJointSimulator(SegmentedJointSimulator):
             **self._stream_description(),
         )
 
-    def _stream_description(self) -> dict[str, str]:
+    def _stream_description(self) -> _StreamDescription:
         """Return the provenance field naming the seed streams of the declared process."""
         if self._synthesis == "seamless":
             return {"rng_stream": "SeedSequence(seed_entropy, spawn_key=(block,)) per white block"}

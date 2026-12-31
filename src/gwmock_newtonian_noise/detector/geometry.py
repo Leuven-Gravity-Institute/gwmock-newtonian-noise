@@ -43,7 +43,7 @@ N_DETECTORS = 3
 
 def _unit(vector: NDArray[np.floating]) -> NDArray[np.float64]:
     """Return ``vector`` scaled to unit length, rejecting a vanishing vector."""
-    vector = np.asarray(vector, dtype=float)
+    vector = np.asarray(vector, dtype=np.float64)
     norm = float(np.linalg.norm(vector))
     if norm == 0.0:
         raise ValueError("cannot normalize a zero-length vector.")
@@ -217,11 +217,11 @@ class TriangleGeometry:
 
     def null_projection(self, channels: NDArray[np.floating] | NDArray[np.complexfloating]) -> NDArray[np.complex128]:
         """Return ``u^T channels`` along channel axis 0 (adds no channel)."""
-        return np.tensordot(self.null_vector(), np.asarray(channels, dtype=complex), axes=([0], [0]))
+        return np.tensordot(self.null_vector(), np.asarray(channels, dtype=np.complex128), axes=([0], [0]))
 
     def signal_projection(self, channels: NDArray[np.floating] | NDArray[np.complexfloating]) -> NDArray[np.complex128]:
         """Return ``(I - u u^T) channels`` along channel axis 0 (adds no channel)."""
-        return np.tensordot(self.signal_projector(), np.asarray(channels, dtype=complex), axes=([1], [0]))
+        return np.tensordot(self.signal_projector(), np.asarray(channels, dtype=np.complex128), axes=([1], [0]))
 
 
 def equilateral_triangle(

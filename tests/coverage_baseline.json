@@ -85,7 +85,7 @@
     },
     "src/gwmock_newtonian_noise/families/love.py": {
         "branches": 88.88,
-        "lines": 98.07
+        "lines": 98.13
     },
     "src/gwmock_newtonian_noise/families/mixture.py": {
         "branches": 100.0,
@@ -93,7 +93,7 @@
     },
     "src/gwmock_newtonian_noise/families/point.py": {
         "branches": 91.66,
-        "lines": 98.27
+        "lines": 98.33
     },
     "src/gwmock_newtonian_noise/families/rayleigh.py": {
         "branches": 90.0,
@@ -205,7 +205,7 @@
     },
     "src/gwmock_newtonian_noise/witness/array.py": {
         "branches": 88.23,
-        "lines": 96.86
+        "lines": 96.88
     },
     "src/gwmock_newtonian_noise/witness/response.py": {
         "branches": 86.53,

@@ -254,7 +254,9 @@ class NewtonianJointSimulator(SegmentedJointSimulator):
             channel_order=self._channel_order,
             detector_channels=self._detector_names,
             witness_channels=self._witness_names,
-            **self._fingerprints,
+            responses_sha256=self._fingerprints["responses_sha256"],
+            covariance_sha256=self._fingerprints["covariance_sha256"],
+            array_manifest_sha256=self._fingerprints["array_manifest_sha256"],
         )
 
     @property

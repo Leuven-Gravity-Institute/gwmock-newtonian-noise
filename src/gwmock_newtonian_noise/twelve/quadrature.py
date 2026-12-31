@@ -198,7 +198,7 @@ def _angle_data(wave_type: str, ratio: float, n_nodes: int) -> _AngleData:
     kappa_h = kappa_inc * np.sin(gamma)
     n = gamma.size
     zero = np.zeros(n)
-    transverse = np.broadcast_to(np.array([0.0, 1.0, 0.0], dtype=complex), (n, 3))
+    transverse = np.broadcast_to(np.array([0.0, 1.0, 0.0], dtype=np.complex128), (n, 3))
 
     def vertical(kappa: float) -> NDArray[np.complex128]:
         return np.sqrt((kappa**2 - kappa_h**2).astype(complex))  # decaying branch for evanescent waves.

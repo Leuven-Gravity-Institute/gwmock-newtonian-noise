@@ -356,6 +356,15 @@ def test_the_segmented_base_class_leaves_the_physics_to_subclasses() -> None:
         _ = base.channel_metadata
 
 
+@pytest.mark.parametrize("synthesis", ["segmented", "seamless"])
+def test_no_segment_exists_before_the_process_starts(synthesis: str) -> None:
+    """A segment is drawn from the root entropy, which the first call of ``generate_joint`` sets."""
+    length = {"segment_duration": SEGMENT} if synthesis == "segmented" else {"block_duration": 64.0}
+    simulator = TwelveTestMassJointSimulator(_config(), sampling_frequency=FS, synthesis=synthesis, **length)
+    with pytest.raises(RuntimeError, match="has not started"):
+        simulator._segment(0)
+
+
 def test_backend_is_exported_from_the_package() -> None:
     """The class is importable from the package root and from the twelve namespace."""
     import gwmock_newtonian_noise

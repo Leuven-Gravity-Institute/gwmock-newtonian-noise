@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -73,7 +73,8 @@ class PointSource:
 
 def _radial_profile(distance: NDArray[np.float64], wavenumber: float) -> NDArray[np.complex128]:
     """Return ``e^{i k R} (i k / R - 1 / R^2)``, the radial derivative of the monopole potential."""
-    return np.exp(1j * wavenumber * distance) * (1j * wavenumber / distance - 1.0 / distance**2)
+    profile = np.exp(1j * wavenumber * distance) * (1j * wavenumber / distance - 1.0 / distance**2)
+    return np.asarray(profile, dtype=np.complex128)
 
 
 @dataclass(frozen=True)
@@ -154,9 +155,11 @@ def point_sources(
     Returns:
         The :class:`PointSourceFamily`.
     """
+    # PointSource itself rejects a position that has not three components.
+    vectors = [cast("tuple[float, float, float]", tuple(map(float, p))) for p in positions]
     return PointSourceFamily(
         medium=medium,
-        sources=tuple(PointSource(tuple(map(float, p)), displacement_psd, reference_distance) for p in positions),
+        sources=tuple(PointSource(vector, displacement_psd, reference_distance) for vector in vectors),
     )
 
 

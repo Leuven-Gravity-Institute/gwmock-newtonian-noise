@@ -228,7 +228,7 @@ def _depth_integrals(
 
 
 def plane_wave_acceleration(  # noqa: PLR0913 -- one parameter per physically distinct input.
-    positions: Sequence[Sequence[float]],
+    positions: Sequence[Sequence[float]] | NDArray[np.floating],
     mode: RayleighMode,
     density_profile: Callable[[NDArray[np.float64]], NDArray[np.float64]],
     medium_density: float,
@@ -357,7 +357,7 @@ def _green_plane_sum(
 
 
 def acceleration_quadrature(  # noqa: PLR0913 -- one parameter per physically distinct input.
-    positions: Sequence[Sequence[float]],
+    positions: Sequence[Sequence[float]] | NDArray[np.floating],
     mode: RayleighMode,
     density_profile: Callable[[NDArray[np.float64]], NDArray[np.float64]],
     medium_density: float,

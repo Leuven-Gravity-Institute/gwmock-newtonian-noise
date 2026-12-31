@@ -178,7 +178,7 @@ def family_joint_mode_responses(
         ``(responses, power)``: ``(n_freq, n_modes, 3 + n_active)`` complex
         responses and ``(n_freq, n_modes)`` non-negative mode powers.
     """
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     n_modes = model.family.n_modes
     n_detector = model.layout.geometry.n_detectors
     n_channel = n_detector + len(model.array.active_sensors)
@@ -217,7 +217,7 @@ def family_joint_covariance(
     Returns:
         The :class:`~gwmock_newtonian_noise.witness.response.JointStrainWitnessCovariance`.
     """
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     geometry = model.layout.geometry
     detector_names = geometry.names
     witness_names = model.array.channel_names

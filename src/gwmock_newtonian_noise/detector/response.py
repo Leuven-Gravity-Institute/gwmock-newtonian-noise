@@ -196,7 +196,7 @@ def _assemble_covariance(
     kernel_for: Callable[[float], AccelerationKernel],
 ) -> NDArray[np.complex128]:
     """Assemble the one-sided strain covariance from whichever kernel is supplied."""
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     matrix = np.zeros((frequencies.size, N_DETECTORS, N_DETECTORS), dtype=complex)
     azimuths = config.field.azimuth_grid()
     weights = config.field.azimuth_weights()
@@ -264,7 +264,7 @@ def strain_covariance(frequencies: NDArray[np.floating], config: DetectorRespons
     Returns:
         The :class:`DetectorStrainCovariance`.
     """
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     matrix = _assemble_covariance(frequencies, config, lambda f: _plane_wave_kernel(config, f))
     return DetectorStrainCovariance(
         frequencies=frequencies,
@@ -303,7 +303,7 @@ def strain_covariance_direct(  # noqa: PLR0913 -- one parameter per physically d
     Returns:
         The :class:`DetectorStrainCovariance`.
     """
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
 
     def kernel_for(frequency: float) -> AccelerationKernel:
         return _quadrature_kernel(
