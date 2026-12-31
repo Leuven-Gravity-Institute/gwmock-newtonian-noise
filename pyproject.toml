@@ -105,6 +105,7 @@ settings = [
   "tool.ruff",
   "tool.pyright",
   "tool.mutmut",
+  "tool.importlinter",
 ]
 # The first three are the defaults of suiteguard; then the settings of the other linters.
 files = [
@@ -215,7 +216,8 @@ pytest_add_cli_args = [
 include = ["src/gwmock_newtonian_noise"]
 # The oldest supported Python.
 pythonVersion = "3.13"
-# Every file passes the default mode. These pass strict mode too; add new files here where they can pass it.
+# Every file passes the default mode. These pass strict mode too. A new file that can pass it is added here in a pull request
+# of its own, after the one that brings the code: any change to this list has to be declared.
 strict = [
   "src/gwmock_newtonian_noise/__init__.py",
   "src/gwmock_newtonian_noise/__main__.py",
@@ -247,6 +249,37 @@ strict = [
   "src/gwmock_newtonian_noise/witness/__init__.py",
   "src/gwmock_newtonian_noise/witness/sensor.py",
 ]
+
+[tool.importlinter]
+# Which part of the package may import which. A commit hook checks it, and pre-commit.ci runs that hook on
+# every pull request. An import under `if TYPE_CHECKING:` counts too. An import from gwmock_newtonian_noise itself
+# counts as one of every part that its __init__.py imports. Code that is found by its name when the code runs is not
+# seen, such as an entry point or a module given to importlib.import_module.
+root_package = "gwmock_newtonian_noise"
+
+[[tool.importlinter.contracts]]
+id = "layers"
+name = "A part of gwmock_newtonian_noise imports only from the layers below its own"
+type = "layers"
+containers = ["gwmock_newtonian_noise"]
+# From the top down. Parts that share a line do not import from each other.
+layers = [
+  "__main__",
+  "cli",
+  "gwmock_wrapper",
+  "twelve",
+  "families | joint",
+  "witness",
+  "detector | simulator",
+  "_segments | provenance | seismic | utils",
+  "_sampling | adapter | combination | config | covariance | rng | version",
+]
+# Each new part of the package has to be given a layer. import-linter skips a folder without __init__.py
+# and compiled modules; tests/test_source_tree.py fails on them.
+exhaustive = true
+broken_contract_guidance = """
+Move the code that both parts need down to a layer that both may import from, or let the caller pass the value \
+in. A new part of the package goes into `layers`, in the lowest layer that is above all it imports from."""
 
 [tool.ruff]
 line-length = 120 # Matches Black's default
