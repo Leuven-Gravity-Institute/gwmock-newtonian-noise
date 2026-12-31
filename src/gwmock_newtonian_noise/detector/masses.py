@@ -32,7 +32,7 @@ and suspension responses in metres per (metre/second^2).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -276,9 +276,9 @@ class TestMassLayout:
             groups.setdefault(candidate.position, []).append(candidate.identifier)
         return {position: tuple(identifiers) for position, identifiers in groups.items()}
 
-    def broadcast_by_position(
-        self, values: dict[tuple[float, float, float], NDArray[np.floating]]
-    ) -> dict[str, NDArray[np.float64]]:
+    def broadcast_by_position[ValueT: np.inexact](
+        self, values: Mapping[tuple[float, float, float], NDArray[ValueT]]
+    ) -> dict[str, NDArray[ValueT]]:
         """Return per-mass values from per-position values, sharing each realization.
 
         Args:
@@ -289,7 +289,7 @@ class TestMassLayout:
             position. Two co-located masses receive the identical array object,
             so a shared realization is never generated twice.
         """
-        result: dict[str, NDArray[np.float64]] = {}
+        result: dict[str, NDArray[ValueT]] = {}
         for candidate in self.masses:
             if candidate.position not in values:
                 raise KeyError(f"no realization supplied for position {candidate.position}.")
@@ -297,7 +297,7 @@ class TestMassLayout:
         return result
 
     def strain_from_mass_displacements(
-        self, displacements: dict[str, NDArray[np.floating] | NDArray[np.complexfloating]]
+        self, displacements: Mapping[str, NDArray[np.floating] | NDArray[np.complexfloating]]
     ) -> NDArray[np.complex128]:
         """Return the three complex strains from per-mass displacement vectors.
 
@@ -323,7 +323,7 @@ class TestMassLayout:
         return self.geometry.strain_from_test_mass_displacements(stacked).astype(complex)
 
     def strain_from_accelerations(
-        self, accelerations: dict[str, NDArray[np.floating] | NDArray[np.complexfloating]], angular_frequency: float
+        self, accelerations: Mapping[str, NDArray[np.floating] | NDArray[np.complexfloating]], angular_frequency: float
     ) -> NDArray[np.complex128]:
         """Return the three complex strains from per-mass accelerations at one angular frequency.
 
@@ -443,8 +443,8 @@ def independent_mass_layout(  # noqa: PLR0913, PLR0917 -- one parameter per phys
             identifier = f"{prefix}{index}_{role}"
             base = geometry.vertices[vertex].copy()
             base[2] = float(test_mass_depth)
-            position = base + np.asarray(offsets.get(role, (0.0, 0.0, 0.0)), dtype=float)
-            masses.append(TestMass(identifier=identifier, position=tuple(float(value) for value in position)))
+            x, y, z = base + np.asarray(offsets.get(role, (0.0, 0.0, 0.0)), dtype=float)
+            masses.append(TestMass(identifier=identifier, position=(float(x), float(y), float(z))))
             identifiers[role] = identifier
             if role in suspensions_by_role:
                 suspensions[identifier] = suspensions_by_role[role]

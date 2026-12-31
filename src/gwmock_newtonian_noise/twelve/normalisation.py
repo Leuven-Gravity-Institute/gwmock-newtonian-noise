@@ -39,6 +39,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -137,7 +138,8 @@ def normalise_test_mass(
     )
     if count not in (2, N_CORNERS):
         raise ValueError(f"single_tm_target must be one (f, psd) pair or {N_CORNERS} of them.")
-    targets = list(single_tm_target) if count == N_CORNERS else [single_tm_target] * N_CORNERS
+    # The number of entries tells a pair (f, psd) from one target per corner.
+    targets = cast("list[Target]", list(single_tm_target) if count == N_CORNERS else [single_tm_target] * N_CORNERS)
     wanted = np.stack([interpolate_target(t, result.frequencies, "single_tm_target") for t in targets])
     current = single_mass_psd(result)
     if np.any(current <= 0.0):

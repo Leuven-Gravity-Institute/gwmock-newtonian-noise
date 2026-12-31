@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -121,6 +121,12 @@ def love_dispersion_residual(medium: LayerOverHalfSpace, frequency: float, phase
     return float(medium.layer_mu * s1 * np.sin(argument) - medium.half_space_mu * s2 * np.cos(argument))
 
 
+def _root(function: Callable[[float], float], lower: float, upper: float, *, xtol: float) -> float:
+    """Return the root of ``function`` in ``[lower, upper]``, to a relative tolerance of 1e-14."""
+    # Without ``full_output``, brentq returns the root alone.
+    return float(cast("float", brentq(function, lower, upper, xtol=xtol, rtol=np.float64(1e-14))))
+
+
 def love_phase_velocity(medium: LayerOverHalfSpace, frequency: float) -> float:
     """Return the fundamental-mode Love phase velocity at one frequency.
 
@@ -138,8 +144,8 @@ def love_phase_velocity(medium: LayerOverHalfSpace, frequency: float) -> float:
         return k * medium.layer_thickness * np.sqrt(c**2 / beta1**2 - 1.0) - 0.5 * np.pi
 
     if quarter_wave_excess(upper) > 0.0:
-        upper = float(brentq(quarter_wave_excess, lower, upper, xtol=1e-14, rtol=1e-14)) * (1.0 - _BRACKET_EPSILON)
-    return float(brentq(lambda c: love_dispersion_residual(medium, frequency, c), lower, upper, xtol=1e-12, rtol=1e-14))
+        upper = _root(quarter_wave_excess, lower, upper, xtol=1e-14) * (1.0 - _BRACKET_EPSILON)
+    return _root(lambda c: love_dispersion_residual(medium, frequency, c), lower, upper, xtol=1e-12)
 
 
 @dataclass(frozen=True)
@@ -174,7 +180,7 @@ class LoveWaveFamily:
 
     def azimuth_grid(self) -> NDArray[np.float64]:
         """Return the midpoint azimuth grid over ``[0, 2 pi)``."""
-        return (np.arange(self.n_azimuth) + 0.5) * (2.0 * np.pi / self.n_azimuth)
+        return (np.arange(self.n_azimuth, dtype=np.float64) + 0.5) * (2.0 * np.pi / self.n_azimuth)
 
     def azimuth_weights(self) -> NDArray[np.float64]:
         """Return the normalized azimuth weights, summing to 1."""
@@ -216,7 +222,8 @@ class LoveWaveFamily:
             1j * k * (np.cos(phi)[:, None] * positions[None, :, 0] + np.sin(phi)[:, None] * positions[None, :, 1])
         )
         transverse = np.stack([-np.sin(phi), np.cos(phi), np.zeros_like(phi)], axis=-1)
-        return (phase * shape[None, :])[:, :, None] * transverse[:, None, :]
+        steering = np.asarray(phase * shape[None, :], dtype=np.complex128)
+        return steering[:, :, None] * transverse[:, None, :]
 
     def acceleration(self, positions: NDArray[np.float64], frequency: float) -> NDArray[np.complex128]:
         """Return zeros: a Love wave sources no bulk or areal density (see the module docstring)."""

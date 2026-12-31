@@ -101,7 +101,7 @@ def witness_mode_responses(
     Returns:
         A complex ``(n_freq, n_azimuth, n_active)`` array.
     """
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     sensors = array.active_sensors
     n_sensors = len(sensors)
     n_azimuth = _azimuth_count(field)
@@ -144,7 +144,7 @@ def joint_mode_responses(
     Returns:
         A complex ``(n_freq, n_azimuth, 3 + n_active)`` array.
     """
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     field = detector_config.field
     n_azimuth = _azimuth_count(field)
     n_detector = detector_config.layout.geometry.n_detectors
@@ -170,7 +170,7 @@ def _assemble_covariance(
     field: RayleighWaveFieldConfig,
 ) -> NDArray[np.complex128]:
     """Assemble the field-induced one-sided covariance from per-mode responses."""
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     n_channel = responses.shape[2]
     matrix = np.zeros((frequencies.size, n_channel, n_channel), dtype=complex)
     weights = field.azimuth_weights()
@@ -306,7 +306,7 @@ def witness_covariance(
     Returns:
         The :class:`WitnessCovariance`.
     """
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     responses = witness_mode_responses(frequencies, field, array)
     matrix = _assemble_covariance(responses, frequencies, field)
     n_witness = len(array.active_sensors)
@@ -349,7 +349,7 @@ def joint_covariance(
     Returns:
         The :class:`JointStrainWitnessCovariance`.
     """
-    frequencies = np.asarray(frequencies, dtype=float)
+    frequencies = np.asarray(frequencies, dtype=np.float64)
     field = detector_config.field
     geometry = detector_config.layout.geometry
     detector_names = geometry.names

@@ -184,7 +184,7 @@ class NewtonianScaffoldSimulator:
             backend=BACKEND_NAME,
             seed=self.seed,
             coupling=self._config.coupling,
-            channel_order=list(self._channel_order),
+            channel_order=tuple(self._channel_order),
         )
 
     @property

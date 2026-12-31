@@ -35,7 +35,7 @@ import warnings
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -44,7 +44,7 @@ from gwmock_newtonian_noise.families.rayleigh import RayleighFamily
 from gwmock_newtonian_noise.seismic.field import RayleighWaveFieldConfig
 from gwmock_newtonian_noise.seismic.spectrum import uniform_directional_density
 from gwmock_newtonian_noise.twelve.closed_form import closed_form_covariance
-from gwmock_newtonian_noise.twelve.config import TwelveTestMassConfig
+from gwmock_newtonian_noise.twelve.config import Curve, TwelveTestMassConfig
 from gwmock_newtonian_noise.twelve.corners import apply_corner_fields, corner_arrays
 from gwmock_newtonian_noise.twelve.covariance import TwelveCornerCovariance, twelve_corner_covariance
 from gwmock_newtonian_noise.twelve.normalisation import normalise_channel_mean, normalise_test_mass
@@ -137,11 +137,6 @@ def _run_engine(config: TwelveTestMassConfig, frequencies: NDArray[np.float64]) 
     if numerics.engine == "closed_form":
         result = closed_form_covariance(frequencies, layout, medium, arrays.level, arrays.p, cavity=cavity)
     else:
-        options = (
-            {"tolerance": numerics.tolerance, "n_theta": numerics.n_theta}
-            if numerics.engine == "quadrature"
-            else {"n_polar": numerics.n_polar, "n_azimuth": numerics.n_azimuth}
-        )
         result = twelve_corner_covariance(
             frequencies,
             layout,
@@ -151,7 +146,11 @@ def _run_engine(config: TwelveTestMassConfig, frequencies: NDArray[np.float64]) 
             cavity=cavity,
             rayleigh=rayleigh,
             engine=numerics.engine,
-            **options,
+            # The configuration leaves the options of the other engine at ``None``.
+            tolerance=numerics.tolerance,
+            n_theta=numerics.n_theta,
+            n_polar=numerics.n_polar,
+            n_azimuth=numerics.n_azimuth,
         )
     return apply_corner_fields(result, fields, rayleigh=rayleigh, depth=layout.depth)
 
@@ -162,9 +161,10 @@ def _normalise(result: TwelveCornerCovariance, config: TwelveTestMassConfig) -> 
     if norm.mode == "none":
         return result
     provenance = norm.provenance or ""
+    # The configuration requires a target for both modes, and one single curve for the channel mean.
     if norm.mode == "channel_mean":
-        return normalise_channel_mean(result, norm.target.as_target(), provenance=provenance)
-    targets = norm.target if isinstance(norm.target, tuple) else (norm.target,)
+        return normalise_channel_mean(result, cast("Curve", norm.target).as_target(), provenance=provenance)
+    targets = norm.target if isinstance(norm.target, tuple) else (cast("Curve", norm.target),)
     pairs = [target.as_target() for target in targets]
     return normalise_test_mass(result, pairs if len(pairs) > 1 else pairs[0], provenance=provenance)
 

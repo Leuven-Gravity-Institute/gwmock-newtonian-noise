@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterator, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from gwmock_noise.simulators.joint_protocol import ChannelMetadata, JointRealization
@@ -117,9 +117,16 @@ class SegmentedJointSimulator:
     def _restart(self, seed: int | None) -> None:
         """Restart the declared process from sample zero under ``seed``."""
         self.seed = seed
-        self._entropy = int(np.random.SeedSequence(seed).entropy)
+        # A sequence is seeded by one integer or by fresh OS entropy here, so its entropy is one integer.
+        self._entropy = int(cast("int", np.random.SeedSequence(seed).entropy))
         self._cursor = 0
         self._cached_segment = None
+
+    def _root_entropy(self) -> int:
+        """Return the root entropy of the process, which exists once the process has started."""
+        if self._entropy is None:
+            raise RuntimeError("the process has not started, so it has no root entropy yet.")
+        return self._entropy
 
     def _segment(self, index: int) -> NDArray[np.float64]:
         """Return segment ``index`` of the declared process, ``(n_channel, segment_samples)``."""
@@ -131,7 +138,7 @@ class SegmentedJointSimulator:
 
     def _build_segment(self, index: int) -> NDArray[np.float64]:
         """Return segment ``index`` computed from the root entropy; independent segments by default."""
-        return self._synthesize_segment(segment_seed_sequence(int(self._entropy), index))
+        return self._synthesize_segment(segment_seed_sequence(self._root_entropy(), index))
 
     def _draw(self, start: int, n_samples: int) -> NDArray[np.float64]:
         """Return samples ``start .. start + n_samples - 1`` of the declared process."""

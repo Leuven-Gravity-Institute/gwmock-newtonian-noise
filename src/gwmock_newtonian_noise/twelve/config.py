@@ -44,9 +44,6 @@ Engine = Literal["quadrature", "grid", "closed_form"]
 #: Normalisation modes (see :mod:`gwmock_newtonian_noise.twelve.normalisation`).
 NormalisationMode = Literal["none", "test_mass", "channel_mean"]
 
-#: Number of corners (and of per-corner fields).
-_N_CORNERS = 3
-
 
 def _not_bool(value: Any) -> Any:
     """Reject a boolean: YAML's ``yes`` / ``true`` must not silently become the number 1."""
@@ -442,7 +439,7 @@ class TwelveTestMassConfig(BaseModel):
     def fields(self) -> tuple[FieldConfig, FieldConfig, FieldConfig]:
         """Return the field of each corner (the shared one three times)."""
         if isinstance(self.field, FieldConfig):
-            return (self.field,) * _N_CORNERS
+            return (self.field, self.field, self.field)
         return self.field
 
     @property
