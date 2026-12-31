@@ -50,6 +50,17 @@ submitting a pull request—this guide will help you get started.
     This installs hooks so formatting, linting, and other checks run when you
     commit.
 
+    Types are checked with [pyright](https://microsoft.github.io/pyright/), in CI for every pull
+    request and by a commit hook:
+
+    ```shell
+    uv run pyright
+    ```
+
+    Every file must pass pyright's default mode. The files listed under `strict` in `[tool.pyright]`
+    (`pyproject.toml`) must also pass its strict mode. Add new files to that list where they can pass
+    it; taking a file off the list has to be declared (see `suiteguard (spec)` below).
+
     Pull request titles are validated in GitHub Actions (see
     `.github/workflows/semantic_pull_request.yml`) using the same Conventional
     Commit vocabulary described under [Commit Message Guidelines](#commit-message-guidelines).
