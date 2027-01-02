@@ -32,6 +32,7 @@ that no such field acquires a default.
 
 from __future__ import annotations
 
+from abc import abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Protocol, runtime_checkable
@@ -63,18 +64,19 @@ class FieldFamily(Protocol):
     UNANCHORED_PARAMETERS: ClassVar[tuple[str, ...]]
 
     @property
+    @abstractmethod
     def n_modes(self) -> int:
         """Number of latent modes at every frequency."""
-        ...
 
+    @abstractmethod
     def mode_power(self, frequency: float) -> NDArray[np.float64]:
         """Return the ``(n_modes,)`` non-negative one-sided mode powers, metres^2/hertz."""
-        ...
 
+    @abstractmethod
     def displacement(self, positions: NDArray[np.float64], frequency: float) -> NDArray[np.complex128]:
         """Return the ``(n_modes, n_positions, 3)`` displacement per unit mode amplitude."""
-        ...
 
+    @abstractmethod
     def acceleration(self, positions: NDArray[np.float64], frequency: float) -> NDArray[np.complex128]:
         """Return the ``(n_modes, n_positions, 3)`` Newtonian acceleration per unit mode amplitude.
 
@@ -82,11 +84,10 @@ class FieldFamily(Protocol):
         cavity around the evaluation point; the cavity-wall term is applied by
         the generic consumer (:class:`~gwmock_newtonian_noise.families.response.CavityModel`).
         """
-        ...
 
+    @abstractmethod
     def density_at(self, positions: NDArray[np.float64]) -> NDArray[np.float64]:
         """Return the background density (kilograms/metre^3) of the medium at each position."""
-        ...
 
 
 def as_positions(positions: Sequence[Sequence[float]] | NDArray[np.floating]) -> NDArray[np.float64]:

@@ -73,7 +73,7 @@
     },
     "src/gwmock_newtonian_noise/families/base.py": {
         "branches": 90.0,
-        "lines": 97.56
+        "lines": 97.72
     },
     "src/gwmock_newtonian_noise/families/body.py": {
         "branches": 100.0,

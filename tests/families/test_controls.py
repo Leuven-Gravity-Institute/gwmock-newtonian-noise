@@ -328,3 +328,19 @@ class TestCovarianceAndRealization:
         z = np.abs(empirical[interior] - analytic[interior]) * np.sqrt(n_realizations) / scale
         assert np.max(z) < 6.0, np.max(z)
         assert np.mean(z) < 1.2, np.mean(z)
+
+
+def test_a_subclass_of_the_family_protocol_has_to_define_every_member() -> None:
+    """A class that names the protocol as its base and leaves one member out cannot be created.
+
+    Otherwise the missing member would be the protocol's own, which returns `None`.
+    """
+    members = {"n_modes", "mode_power", "displacement", "acceleration", "density_at"}
+    defined = dict.fromkeys(members, lambda self: None)
+    type("Complete", (FieldFamily,), defined)()
+    for missing in members:
+        incomplete = type(
+            "Incomplete", (FieldFamily,), {name: body for name, body in defined.items() if name != missing}
+        )
+        with pytest.raises(TypeError, match=rf"abstract method '?{missing}\b"):
+            incomplete()
